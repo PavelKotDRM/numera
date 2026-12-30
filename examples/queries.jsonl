@@ -10,3 +10,37 @@
 {"locale":"en-US","ui_language":"ru-RU","kind":"expression","input":"<math><mfrac><mi>x</mi><mn>2</mn></mfrac></math>","syntax":"mathml","form":"latex"}
 {"locale":"zh-CN","ui_language":"en-US","kind":"expression","input":"\\sqrt{x^{2}+1}","syntax":"latex","form":"mathml"}
 {"locale":"en-US","ui_language":"zh-CN","kind":"fraction","input":"three quarters","direction":"parse","syntax":"latex"}
+{"locale":"ru-RU","kind":"expression","form":"evaluate","input":"∫₀¹ x² dx","syntax":"unicode"}
+{"locale":"zh-CN","kind":"expression","form":"evaluate","input":"积分下限零上限一被积函数艾克斯的二次方对艾克斯积分结束","direction":"parse"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"\\frac{\\partial^2}{\\partial x\\partial y}{x^2*y^3}","syntax":"latex"}
+{"locale":"ru-RU","kind":"expression","form":"evaluate","input":"f′(2)","context":{"bindings":"f(t)=t^3"}}
+{"locale":"zh-CN","kind":"expression","form":"evaluate","input":"\\lim_{x\\to 0}\\frac{\\sin(x)}{x}"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"<math><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mn>4</mn></munderover><mi>i</mi></math>","syntax":"mathml"}
+{"locale":"ru-RU","kind":"expression","form":"evaluate","input":"∏_{k=1}^{5} k"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"<math><apply><int/><bvar><ci>x</ci></bvar><lowlimit><cn>0</cn></lowlimit><uplimit><cn>1</cn></uplimit><apply><power/><ci>x</ci><cn>2</cn></apply></apply></math>"}
+{"locale":"zh-CN","kind":"expression","form":"evaluate","input":"∀x∈ℝ:x²≥0"}
+{"locale":"ru-RU","kind":"expression","form":"evaluate","input":"{1,2}∪{2,3}"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"∇{x²+y²}","context":{"variables":"x,y"}}
+{"locale":"ru-RU","kind":"expression","form":"evaluate","input":"\\begin{cases}x+y=3\\\\x-y=1\\end{cases}"}
+{"locale":"zh-CN","kind":"expression","form":"evaluate","input":"det([1,2;3,4])"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"\\binom{7}{3}+4!"}
+{"locale":"ru-RU","kind":"expression","syntax":"latex","form":"evaluate","input":"\\sq{3+4}","context":{"macros":"\\newcommand{\\sq}[1]{(#1)^2}"}}
+{"locale":"en-US","kind":"expression","syntax":"content_mathml","form":"evaluate","input":"<apply><int/><bvar><ci>x</ci></bvar><lowlimit><cn>0</cn></lowlimit><uplimit><cn>1</cn></uplimit><apply><power/><ci>x</ci><cn>2</cn></apply></apply>"}
+{"locale":"zh-CN","kind":"expression","form":"evaluate","input":"<math><apply><bind><csymbol cd=\"fns1\">lambda</csymbol><bvar><ci>x</ci></bvar><apply><csymbol cd=\"arith1\">power</csymbol><ci>x</ci><cn>2</cn></apply></bind><cn>5</cn></apply></math>"}
+{"locale":"en-US","kind":"expression","form":"evaluate","input":"<apply><gcd/><cn>42</cn><cn>30</cn></apply>"}
+{"locale":"ru-RU","kind":"marking","form":"words","input":"ВП14-12М2"}
+{"locale":"en-US","kind":"marking","form":"words","input":"Unit X12β3, 5 kg, 2 µF."}
+{"locale":"zh-CN","kind":"text","form":"words","input":"额定功率12千瓦，电压220V。"}
+{"locale":"ru-RU","kind":"marking","form":"words","input":"ДТ-12/24α"}
+{"locale":"zh-CN","kind":"unit","form":"words","input":"2 кВт·ч"}
+{"locale":"en-US","kind":"unit","form":"words","input":"5 千米/小时"}
+{"locale":"ru-RU","kind":"unit","form":"words","input":"10 W m^-2 K^-1"}
+{"locale":"ru-RU","kind":"unit","form":"words","input":"2 pc","context":{"unit":"ОКЕИ:796"}}
+{"locale":"en-US","kind":"unit","form":"words","input":"14 Мбит/с"}
+{"locale":"zh-CN","kind":"unit","form":"words","input":"3","context":{"unit":"МиБ"}}
+{"locale":"ru-RU","kind":"unit","form":"words","input":"две тысячи рублей","context":{"unit":"тыс. руб."},"direction":"parse"}
+{"locale":"en-US","kind":"marking","form":"words","input":"14-12"}
+{"locale":"ru-RU","kind":"text","input":"α=30°"}
+{"locale":"ru-RU","kind":"marking","input":"ВП14-12М2, α=30°.","dictionaries":[{"name":"Цех","entries":[{"kind":"marking","key":"ВП","ru":"выключатель путевой","en":"limit switch","zh":"行程开关"}]}]}
+{"locale":"en-US","kind":"text","input":"ОТК","dictionaries":[{"name":"Shop","entries":[{"key":"ОТК","ru":"отдел технического контроля","en":"quality control department","zh":"质量控制部"}]}]}
+{"locale":"zh-CN","kind":"marking","input":"РД14","dictionaries":[{"name":"车间","entries":[{"key":"РД{1}","kind":"pattern","ru":"реле {1}","en":"relay {1}","zh":"继电器{1}"}]}]}

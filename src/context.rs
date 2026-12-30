@@ -14,10 +14,6 @@ const CASES: &[&str] = &[
 ];
 const ANIMACY: &[&str] = &["animate", "inanimate"];
 pub(crate) const MONEY: &[&str] = &["RUB", "USD", "EUR", "CNY"];
-pub(crate) const UNITS: &[&str] = &[
-    "m", "km", "cm", "mm", "kg", "g", "L", "s", "min", "h", "°C", "m²", "m³", "km/h", "m/s",
-    "m/s²", "kg/m³",
-];
 
 pub(crate) fn field(key: &str) -> FieldRequest {
     let (why, values, example): (&str, &[&str], &str) = match key {
@@ -33,8 +29,20 @@ pub(crate) fn field(key: &str) -> FieldRequest {
         "clock" => (crate::tr().ask_clock(), &["h12", "h24"], "h24"),
         "timezone" => (crate::tr().ask_timezone(), &[], "+03:00"),
         "currency" => (crate::tr().ask_currency(), MONEY, "RUB"),
-        "unit" => (crate::tr().ask_unit(), UNITS, "km/h"),
+        "unit" => (crate::tr().ask_unit(), &[], "km/h"),
         "purpose" => (crate::tr().ask_purpose(), &["code", "phone"], "phone"),
+        "bindings" => (crate::tr().ask_bindings(), &[], "x=2;f(t)=t^3"),
+        "content_profile" => (
+            crate::tr().ask_content_profile(),
+            &["standard", "strict"],
+            "strict",
+        ),
+        "macros" => (
+            crate::tr().ask_macros(),
+            &[],
+            r"\newcommand{\sq}[1]{{#1}^2}",
+        ),
+        "variables" => (crate::tr().ask_variables(), &[], "x,y,z"),
         "pronunciation" => (
             crate::tr().ask_pronunciation(),
             &["letters", "literal"],
@@ -51,7 +59,12 @@ pub(crate) fn field(key: &str) -> FieldRequest {
         field: key.into(),
         reason: why.into(),
         allowed: values.iter().map(|s| s.to_string()).collect(),
-        examples: vec![example.into()],
+        examples: match key {
+            "unit" => ["km/h", "кВт·ч", "kg/m³", "千米", "ОКЕИ:796"]
+                .map(String::from)
+                .to_vec(),
+            _ => vec![example.into()],
+        },
     }
 }
 
@@ -67,7 +80,11 @@ pub fn context_fields(kind: Kind, locale: Locale, form: Form) -> Vec<FieldReques
 pub(crate) fn standard_fields(kind: Kind, locale: Locale, form: Form) -> Vec<FieldRequest> {
     use Kind::*;
     if form.notation().is_some() {
-        return Vec::new();
+        return if kind.supports_notation() {
+            vec![field("macros"), field("content_profile")]
+        } else {
+            Vec::new()
+        };
     }
     let kind = if kind == Integer && matches!(form, Form::Mixed | Form::Ordinal) {
         Ordinal
@@ -82,6 +99,7 @@ pub(crate) fn standard_fields(kind: Kind, locale: Locale, form: Form) -> Vec<Fie
         Code => &["purpose"],
         Identifier => &["pronunciation"],
         Expression if form != Form::Evaluate => &["pronunciation"],
+        Expression => &["bindings", "variables"],
         _ if matches!(form, Form::Digits | Form::Numeric) => &[],
         Integer if form == Form::Collective && locale == Locale::Ru => &["case", "animacy"],
         Integer if locale == Locale::Ru => {
@@ -102,6 +120,8 @@ pub(crate) fn standard_fields(kind: Kind, locale: Locale, form: Form) -> Vec<Fie
         _ => &[],
     };
     keys.iter()
+        .chain(kind.supports_notation().then_some(&"macros"))
+        .chain(kind.supports_notation().then_some(&"content_profile"))
         .filter(|&&key| !(key == "style" && locale == Locale::Ru && form != Form::Mixed))
         .map(|&key| {
             let mut f = field(key);
@@ -128,8 +148,10 @@ pub(crate) fn validate(job: &Job) -> Res<()> {
             )
         })?;
         if value.trim().is_empty()
-            || value.trim() != value
-            || value.chars().any(char::is_control)
+            || key != "macros" && value.trim() != value
+            || value
+                .chars()
+                .any(|c| c.is_control() && !(key == "macros" && matches!(c, '\r' | '\n' | '\t')))
             || (!f.allowed.is_empty() && !f.allowed.contains(value))
         {
             let hint = if f.allowed.is_empty() {

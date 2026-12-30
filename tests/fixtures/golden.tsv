@@ -20,6 +20,9 @@ currency	words	$1.05	1.05 USD	один доллар пять центов	one do
 unit	words	90 km/h	90 km/h	девяносто километров в час	ninety kilometers per hour	九十千米每小时	U1 L1 R2
 code	words	00-7	007	ноль ноль семь	zero zero seven	零零七	L1 Z1
 code	digits	012	012	ноль один два	zero one two	零一二	L1 Z1
+text	words	α=30°	α=30°	альфа равна тридцати градусам	alpha equals thirty degrees	阿尔法等于三十度	L1 R1 E1 Z1
+marking	words	ВП14-12М2	ВП14-12М2	ВП четырнадцать двенадцать М два	ВП fourteen twelve М two	ВП 十四 十二 М 二	L1 R1 E1 Z1
+marking	digits	М12	М12	М один два	М one two	М 一二	L1 R1 E1 Z1
 identifier	words	x_2	x_2	икс подчёркивание два	ex underscore two	艾克斯 下划线 二	M1 M2
 expression	words	x+2	x+2	икс плюс два	ex plus two	艾克斯加二	M1 M2
 expression	evaluate	1/2+1/3	5/6	5/6	5/6	5/6	M1

@@ -20,7 +20,16 @@ fn has_label(out: &FullOutput, label: &str) -> Option<Pos2> {
 
 fn click(ctx: &egui::Context, app: &mut Desktop, label: &str) -> FullOutput {
     let before = frame(ctx, app, 1110., vec![]);
-    let pos = has_label(&before, label).unwrap_or_else(|| panic!("Missing label {label}"));
+    // The title bar can display the same language as the reading selector.
+    let target = if Locale::ALL.iter().any(|l| l.native_name() == label) {
+        before.shapes.iter().rev().find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == label => Some(t.visual_bounding_rect().center()),
+            _ => None,
+        })
+    } else {
+        has_label(&before, label)
+    };
+    let pos = target.unwrap_or_else(|| panic!("Missing label {label}"));
     let event = |pressed| Event::PointerButton {
         pos,
         button: PointerButton::Primary,
@@ -29,6 +38,204 @@ fn click(ctx: &egui::Context, app: &mut Desktop, label: &str) -> FullOutput {
     };
     frame(ctx, app, 1110., vec![Event::PointerMoved(pos), event(true)]);
     frame(ctx, app, 1110., vec![event(false)])
+}
+
+#[test]
+fn navigation_preserves_text_settings_and_the_last_type_in_each_section() {
+    for (ui, locale) in [
+        (UiLanguage::RuRu, Locale::Ru),
+        (UiLanguage::EnUs, Locale::En),
+        (UiLanguage::ZhCn, Locale::Zh),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut app = Desktop::new(Request::new("ВП14-12М2", locale, Kind::Text));
+        app.set_ui_language(ui);
+        assert!(matches!(&app.result,Ok(Outcome::Complete(x)) if x.text=="ВП14-12М2"));
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.from_words()).is_none());
+        assert!(has_label(&out, ui.input_type_label()).is_none());
+        click(&ctx, &mut app, ui.kind_marking());
+        assert_eq!(app.request.kind, Kind::Marking);
+        app.request.input = "ВП14-12М2".into();
+        app.refresh();
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.from_words()).is_none());
+        assert!(has_label(&out, ui.grouped_numbers()).is_some());
+        assert!(has_label(&out, ui.formula_examples()).is_none());
+        assert!(has_label(&out, ui.unit_dictionary()).is_none());
+        click(&ctx, &mut app, ui.form_digits());
+        assert_eq!(app.request.form, Form::Digits);
+        let marking = app.request.clone();
+        click(&ctx, &mut app, ui.section_numbers());
+        assert_eq!(app.request.kind, Kind::Integer);
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.from_words()).is_some());
+        click(&ctx, &mut app, "2:3");
+        app.request.input = "5:8".into();
+        app.refresh();
+        let ratio = app.request.clone();
+        assert_eq!(ratio.kind, Kind::Ratio);
+        click(&ctx, &mut app, ui.section_codes());
+        assert_eq!(app.request.kind, Kind::Code);
+        click(&ctx, &mut app, "+1 202 555 0100");
+        assert_eq!(app.request.context["purpose"], "phone");
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.option_phone()).is_some());
+        assert!(has_label(&out, ui.dict_title()).is_none());
+        click(&ctx, &mut app, ui.section_measurements());
+        assert_eq!(app.request.kind, Kind::Unit);
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.unit_dictionary()).is_some());
+        assert!(has_label(&out, ui.dict_title()).is_some());
+        click(&ctx, &mut app, ui.section_calendar());
+        assert_eq!(app.request.kind, Kind::Date);
+        click(&ctx, &mut app, "09:30:45");
+        assert_eq!(app.request.kind, Kind::Time);
+        click(&ctx, &mut app, ui.section_math());
+        assert_eq!(app.request.kind, Kind::Expression);
+        let out = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&out, ui.formula_examples()).is_some());
+        assert!(has_label(&out, ui.unit_dictionary()).is_none());
+        click(&ctx, &mut app, ui.section_numbers());
+        assert_eq!(app.request, ratio);
+        click(&ctx, &mut app, ui.kind_marking());
+        assert_eq!(app.request, marking);
+        click(&ctx, &mut app, ui.kind_text());
+        assert_eq!(app.request.kind, Kind::Text);
+        assert!(matches!(&app.result,Ok(Outcome::Complete(x)) if x.text=="ВП14-12М2"));
+        click(&ctx, &mut app, ui.section_calendar());
+        assert_eq!(app.request.kind, Kind::Time);
+        assert_eq!(app.request.input, Input::from("09:30:45"));
+    }
+}
+
+#[test]
+fn draft_restoration_covers_notation_direction_validation_and_interface_changes() {
+    let src = r"\newcommand{\sq}[1]{{#1}^2}\sq{7}";
+    let mut app = Desktop::new(Request::new(src, Locale::En, Kind::Expression));
+    app.request.form = Form::Evaluate;
+    app.settings = true;
+    app.switch_syntax(Syntax::ContentMathml);
+    app.show_answer = true;
+    app.goto_kind(Kind::Identifier);
+    app.request.input = "x_3".into();
+    app.goto_section(Section::Markings);
+    app.change_locale(Locale::Ru);
+    app.request.input = "РТ14-2".into();
+    app.goto_section(Section::Mathematics);
+    assert_eq!(app.request.input, Input::from("x_3"));
+    app.goto_kind(Kind::Expression);
+    assert_eq!(app.request.locale, Locale::En);
+    assert!(app.show_answer && app.settings);
+    assert_eq!(app.request.syntax, Some(Syntax::ContentMathml));
+    app.switch_syntax(Syntax::Latex);
+    assert_eq!(app.request.input, Input::from(src));
+    app.change_direction(Direction::Parse);
+    let reverse = app.request.clone();
+    app.goto_section(Section::Text);
+    assert_eq!(app.request.direction, Direction::Render);
+    app.goto_section(Section::Mathematics);
+    assert_eq!(app.request, reverse);
+    app.goto_section(Section::Markings);
+    assert_eq!(app.request.locale, Locale::Ru);
+    assert_eq!(app.request.input, Input::from("РТ14-2"));
+    app.set_ui_language(UiLanguage::ZhCn);
+    app.goto_section(Section::Mathematics);
+    app.change_direction(Direction::Render);
+    assert_eq!(app.request.ui_language, Some(UiLanguage::ZhCn));
+    assert_eq!(app.request.input, Input::from(src));
+    app.request.input = r"\frac{".into();
+    app.goto_section(Section::Numbers);
+    app.goto_kind(Kind::Ordinal);
+    app.pending.insert("case".into(), "dative".into());
+    app.goto_section(Section::Mathematics);
+    assert!(app.result.is_err());
+    assert_eq!(app.request.input, Input::from(r"\frac{"));
+    app.goto_section(Section::Numbers);
+    assert_eq!(app.pending["case"], "dative");
+}
+
+#[test]
+fn quick_examples_and_navigation_fit_all_three_interfaces() {
+    for (ui, locale) in [
+        (UiLanguage::RuRu, Locale::Ru),
+        (UiLanguage::EnUs, Locale::En),
+        (UiLanguage::ZhCn, Locale::Zh),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut app = Desktop::new(Request::new("α=30°", locale, Kind::Text));
+        app.set_ui_language(ui);
+        for &s in Section::ALL {
+            app.goto_section(s);
+            for &k in s.kinds() {
+                app.goto_kind(k);
+                for width in [520., 660., 840., 924., 960., 1110.] {
+                    let out = frame(&ctx, &mut app, width, vec![]);
+                    for &target in Section::ALL {
+                        let label = ui.with_current(|| labels::section(target));
+                        let pos = has_label(&out, label)
+                            .unwrap_or_else(|| panic!("{ui} {width} {label}"));
+                        assert!(pos.y < 155., "{ui} {k} {width} {label}");
+                    }
+                    for shape in &out.shapes {
+                        if let Shape::Text(t) = &shape.shape {
+                            let r = t.visual_bounding_rect();
+                            assert!(
+                                r.right() <= width + 2.,
+                                "{ui} {k} {width} {r:?} {:?}",
+                                t.galley.text()
+                            );
+                        }
+                    }
+                }
+            }
+            for &direction in Direction::ALL {
+                if forms(app.request.kind, locale, direction).is_empty() {
+                    continue;
+                }
+                app.change_direction(direction);
+                for q in app.quick_examples() {
+                    assert_eq!(q.kind.section(), s);
+                    assert_eq!(q.direction, direction);
+                    let _ = convert(&q).unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
+                }
+            }
+            app.change_direction(Direction::Render);
+        }
+    }
+}
+
+#[test]
+fn numeric_example_glyphs_fit_their_clip_rect() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    for (kind, source) in [
+        (Kind::Scientific, "1.20e-3"),
+        (Kind::Scientific, "12.345e-24"),
+        (Kind::Fraction, "3/4"),
+        (Kind::MixedFraction, "2 1/2"),
+    ] {
+        let mut out = ctx.run_ui(RawInput::default(), |ui| {
+            let _ = preview::sample_button(ui, source, kind, false);
+        });
+        out.textures_delta.clear();
+        let mut count = 0;
+        for shape in &out.shapes {
+            if let Shape::Text(t) = &shape.shape {
+                let area = shape.clip_rect.expand(1.);
+                let glyph = t.visual_bounding_rect();
+                assert!(
+                    area.contains_rect(glyph),
+                    "{kind} {source} {area:?} {glyph:?} {:?}",
+                    t.galley.text()
+                );
+                count += 1;
+            }
+        }
+        assert!(count >= 2, "{kind}");
+    }
 }
 
 #[test]
@@ -55,13 +262,250 @@ fn desktop_locales_and_all_examples() {
 }
 
 #[test]
-fn direction_fallback_keeps_the_interface_language() {
+fn dictionary_editor_is_localized_and_refreshes_open_text() {
+    for (ui, locale, expected) in [
+        (UiLanguage::RuRu, Locale::Ru, "отдел технического контроля"),
+        (UiLanguage::EnUs, Locale::En, "quality control department"),
+        (UiLanguage::ZhCn, Locale::Zh, "质量控制部"),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut app = Desktop::new(Request::new("ОТК", locale, Kind::Text));
+        app.set_ui_language(ui);
+        let settle = |a: &mut Desktop| {
+            frame(&ctx, a, 1110., vec![]);
+            frame(&ctx, a, 1110., vec![])
+        };
+        let press = |a: &mut Desktop, s: &str| {
+            settle(a);
+            click(&ctx, a, s);
+            settle(a)
+        };
+        press(&mut app, ui.dict_title());
+        press(&mut app, ui.dict_new());
+        frame(&ctx, &mut app, 1110., vec![Event::Text("Test".into())]);
+        let out = press(&mut app, ui.dict_create());
+        assert!(has_label(&out, ui.dict_add()).is_some(), "{ui}");
+        press(&mut app, ui.dict_add());
+        press(&mut app, ui.dict_fill());
+        let out = press(&mut app, ui.dict_preview());
+        for value in [
+            "отдел технического контроля",
+            "quality control department",
+            "质量控制部",
+        ] {
+            assert!(has_label(&out, value).is_some(), "{ui} {value}");
+        }
+        press(&mut app, ui.dict_save());
+        assert!(
+            matches!(&app.result, Ok(Outcome::Complete(x)) if x.text==expected),
+            "{ui} {:?}",
+            app.result
+        );
+        assert!(
+            !json::Draft::from_request(&app.request)
+                .text
+                .contains("Test")
+        );
+        press(&mut app, ui.dict_enabled());
+        assert!(matches!(&app.result, Ok(Outcome::Complete(x)) if x.text=="ОТК"));
+        press(&mut app, ui.dict_enabled());
+        press(&mut app, ui.dict_edit());
+        press(&mut app, ui.dict_delete());
+        press(&mut app, ui.dict_delete());
+        assert!(matches!(&app.result, Ok(Outcome::Complete(x)) if x.text=="ОТК"));
+        assert_eq!(app.request.input, Input::from("ОТК"));
+    }
+}
+
+#[test]
+fn technical_text_and_unit_lookup_preserve_the_number_and_original_letters() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let mut app = Desktop::default();
+    app.set_ui_language(UiLanguage::RuRu);
+    app.sample(Kind::Marking);
+    for (l, reading) in [
+        (Locale::Ru, "ВП четырнадцать двенадцать М два"),
+        (Locale::Zh, "ВП 十四 十二 М 二"),
+        (Locale::En, "ВП fourteen twelve М two"),
+    ] {
+        app.change_locale(l);
+        let Ok(Outcome::Complete(output)) = &app.result else {
+            panic!()
+        };
+        assert_eq!(output.text, reading);
+        assert_eq!(output.value, "ВП14-12М2");
+    }
+    app.sample(Kind::Unit);
+    app.request.input = "002.50 km/h".into();
+    app.refresh();
+    click(&ctx, &mut app, UiLanguage::RuRu.unit_dictionary());
+    frame(&ctx, &mut app, 1110., vec![]);
+    let out = frame(
+        &ctx,
+        &mut app,
+        1110.,
+        vec![Event::Text("киловатт".to_owned())],
+    );
+    assert!(has_label(&out, "kilowatt").is_some());
+    click(&ctx, &mut app, "kW");
+    assert_eq!(app.request.input, Input::from("002.50 kW"));
+    assert!(matches!(&app.result, Ok(Outcome::Complete(x)) if x.value=="002.50 kW"));
+    app.change_direction(Direction::Parse);
+    app.select_unit("Ω");
+    assert_eq!(app.request.input, Input::from("two ohms"));
+    assert!(matches!(&app.result, Ok(Outcome::Complete(x)) if x.value=="2 Ω"));
+}
+
+#[test]
+fn formula_examples_keep_the_source_when_reading_and_evaluating() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    for (locale, ui) in [
+        (Locale::Ru, UiLanguage::RuRu),
+        (Locale::En, UiLanguage::EnUs),
+        (Locale::Zh, UiLanguage::ZhCn),
+    ] {
+        let mut app = Desktop::new(Request::new("1", locale, Kind::Expression));
+        app.set_ui_language(ui);
+        app.request.form = Form::Evaluate;
+        for &syntax in Syntax::ALL {
+            app.switch_syntax(syntax);
+            for sample in gallery::SAMPLES {
+                let (src, bindings) = (sample.source, sample.bindings);
+                app.formula_sample(src, bindings);
+                let expected = app.result.clone();
+                let Ok(Outcome::Complete(a)) = &expected else {
+                    panic!("{src} {syntax} {expected:?}")
+                };
+                assert_eq!(app.request.syntax, Some(syntax));
+                assert_eq!(app.request.locale, locale);
+                assert_eq!(app.request.ui_language, Some(ui));
+                app.change_direction(Direction::Parse);
+                let Ok(Outcome::Complete(b)) = &app.result else {
+                    panic!("{src} {syntax} {:?} {:?}", app.request, app.result)
+                };
+                assert_eq!(a.ast, b.ast, "{src} {syntax}");
+                assert_eq!(a.text, b.text, "{src} {syntax}");
+                app.change_direction(Direction::Render);
+                assert_eq!(app.result, expected);
+                if syntax == Syntax::Unicode {
+                    for width in [520., 1110.] {
+                        let out = frame(&ctx, &mut app, width, vec![]);
+                        assert!(has_label(&out, ui.input_notation()).is_some());
+                        if width == 1110. {
+                            assert!(
+                                has_label(&out, ui.formula_examples()).is_some(),
+                                "{src} {locale}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn gallery_cards_fit_and_keep_the_original_macro_or_xml() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    for &language in UiLanguage::ALL {
+        let mut app = Desktop::default();
+        app.goto_section(Section::Mathematics);
+        app.set_ui_language(language);
+        frame(&ctx, &mut app, 1110., vec![]);
+        click(&ctx, &mut app, language.formula_examples());
+        assert!(app.gallery_open);
+        for width in [520., 796., 1110.] {
+            for group in 0..5 {
+                app.gallery_group = group;
+                frame(&ctx, &mut app, width, vec![]);
+                let out = frame(&ctx, &mut app, width, vec![]);
+                let samples = &gallery::SAMPLES[group * 6..group * 6 + 6];
+                for sample in samples {
+                    let name = (sample.title)(language);
+                    let Some(pos) = has_label(&out, name) else {
+                        assert!(width < 600., "{language} {width} {name}");
+                        continue;
+                    };
+                    assert!(pos.x > 0. && pos.x < width, "{name} {pos:?}");
+                    if width >= 796. {
+                        // The last formula and both limits must fit above the
+                        // scroll clip, even on the first opening of a tab.
+                        let area = out
+                            .shapes
+                            .iter()
+                            .find_map(|s| match &s.shape {
+                                Shape::Text(t) if t.galley.text() == name => Some(s.clip_rect),
+                                _ => None,
+                            })
+                            .unwrap();
+                        assert!(
+                            area.contains(pos + vec2(0., 104.)),
+                            "{width} {name} {pos:?} {area:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let original = gallery::SAMPLES[24].source;
+        click(&ctx, &mut app, language.gallery_macro());
+        assert!(!app.gallery_open);
+        assert_eq!(app.request.input, original.into());
+        app.switch_syntax(Syntax::ContentMathml);
+        app.request.form = Form::Evaluate;
+        app.request.locale = Locale::En;
+        app.refresh();
+        assert!(matches!(&app.result, Ok(Outcome::Complete(a)) if a.value=="49"));
+        app.switch_syntax(Syntax::Latex);
+        assert_eq!(app.request.input, original.into());
+        click(&ctx, &mut app, language.formula_examples());
+        frame(&ctx, &mut app, 1110., vec![]);
+        click(&ctx, &mut app, language.gallery_strict());
+        assert_eq!(app.request.input, gallery::SAMPLES[28].source.into());
+        assert_eq!(app.request.syntax, Some(Syntax::ContentMathml));
+        assert!(matches!(&app.result, Ok(Outcome::Complete(a)) if a.value=="5"));
+    }
+}
+
+#[test]
+fn profile_changes_invalidate_only_derived_content() {
+    let src = r"\newcommand{\sq}[1]{{#1}^2}\int_0^1\sq{x}\,dx";
+    let mut q = Request::new(src, Locale::Ru, Kind::Expression);
+    q.form = Form::Evaluate;
+    q.syntax = Some(Syntax::Latex);
+    let mut app = Desktop::new(q);
+    app.switch_syntax(Syntax::ContentMathml);
+    assert!(matches!(&app.request.input,Input::Text(s) if s.contains("<int/>")));
+    app.switch_syntax(Syntax::Unicode);
+    app.request
+        .context
+        .insert("content_profile".into(), "strict".into());
+    app.switch_syntax(Syntax::ContentMathml);
+    assert!(matches!(&app.request.input,Input::Text(s) if s.contains(">defint</csymbol>")));
+    assert!(
+        matches!(&app.result, Ok(Outcome::Complete(a)) if a.value=="1/3" && a.evaluation.as_ref().unwrap().notation.content_mathml.contains(">divide</csymbol>"))
+    );
+    app.switch_syntax(Syntax::Latex);
+    assert_eq!(app.request.input, src.into());
+    app.formula_sample(gallery::SAMPLES[24].source, "");
+    app.switch_syntax(Syntax::ContentMathml);
+    assert!(matches!(&app.request.input,Input::Text(s) if s.contains(">power</csymbol>")));
+    app.change_direction(Direction::Parse);
+    app.change_direction(Direction::Render);
+    assert_eq!(app.request.context["content_profile"], "strict");
+}
+
+#[test]
+fn unavailable_direction_does_not_change_the_current_task() {
     let mut app = Desktop::new(Request::new("007", Locale::Demo, Kind::Code));
     app.set_ui_language(UiLanguage::ZhCn);
     let original = app.request.clone();
     app.change_direction(Direction::Parse);
     assert_eq!(app.request.ui_language, Some(UiLanguage::ZhCn));
-    assert_ne!(app.request.kind, Kind::Code);
+    assert_eq!(app.request, original);
     assert!(app.result.is_ok());
     app.change_direction(Direction::Render);
     assert_eq!(app.request, original);
@@ -103,6 +547,7 @@ fn themes_and_narrow_width() {
     let ctx = egui::Context::default();
     theme::install(&ctx);
     let mut app = Desktop::default();
+    app.goto_section(Section::Mathematics);
     for pref in [
         ThemePreference::Light,
         ThemePreference::Dark,
@@ -167,7 +612,7 @@ fn direction_switch_preserves_original_latex_until_edited() {
     req.syntax = Some(Syntax::Latex);
     let mut app = Desktop::new(req.clone());
     app.change_direction(Direction::Parse);
-    assert!(app.result.is_err());
+    assert!(matches!(&app.result,Ok(Outcome::Complete(data)) if data.text==r"\sqrt{x^{2}+1}"));
     app.change_direction(Direction::Render);
     assert_eq!(app.request, req);
     app.change_direction(Direction::Parse);
@@ -183,6 +628,7 @@ fn ordinal_example_uses_the_shown_form() {
     theme::install(&ctx);
     let mut app = Desktop::default();
     app.set_ui_language(UiLanguage::RuRu);
+    click(&ctx, &mut app, "Числа");
     click(&ctx, &mut app, "4-й");
     assert_eq!(app.request.form, Form::Mixed);
     assert!(matches!(app.result, Ok(Outcome::NeedsContext { .. })));
@@ -197,6 +643,7 @@ fn language_and_syntax_changes_preserve_input_and_reading() {
     let ctx = egui::Context::default();
     theme::install(&ctx);
     let mut app = Desktop::default();
+    app.goto_section(Section::Mathematics);
     let raw = Input::from(r"\[ \dfrac{x^{2}+1}{2} \]");
     app.request.input = raw.clone();
     app.refresh();
@@ -249,15 +696,106 @@ fn language_and_syntax_changes_preserve_input_and_reading() {
 }
 
 #[test]
-fn copy_both_formats_and_preserve_invalid_drafts() {
+fn reading_language_changes_keep_the_formula_and_bindings() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let mut app = Desktop::new(Request::new("1", Locale::Ru, Kind::Expression));
+    app.formula_sample("f′(2)", "f(t)=t^3");
+    let original = app.request.clone();
+    app.change_direction(Direction::Parse);
+    for locale in [Locale::Zh, Locale::En, Locale::Ru] {
+        let last = app.request.input.clone();
+        click(&ctx, &mut app, locale.native_name());
+        assert_eq!(app.request.locale, locale);
+        assert_ne!(app.request.input, last);
+        assert_eq!(app.request.context, original.context);
+        assert!(matches!(&app.result, Ok(Outcome::Complete(data)) if data.value == "12"));
+    }
+    app.change_direction(Direction::Render);
+    assert_eq!(app.request, original);
+    app.change_locale(Locale::En);
+    assert_eq!(app.request.context, original.context);
+    app.change_direction(Direction::Parse);
+    app.request.input = "a custom draft".into();
+    app.change_locale(Locale::Zh);
+    assert_eq!(app.request.input, Input::from("a custom draft"));
+}
+
+#[test]
+fn preview_and_copy_computed_answers() {
     let ctx = egui::Context::default();
     theme::install(&ctx);
     let mut app = Desktop::default();
+    app.goto_section(Section::Mathematics);
+    app.set_ui_language(UiLanguage::RuRu);
+    app.request.form = Form::Evaluate;
+    app.formula_sample("∫₀¹ x² dx", "");
+    let Ok(Outcome::Complete(a)) = app.result.clone() else {
+        panic!()
+    };
+    let e = a.evaluation.unwrap();
+    assert_eq!(e.notation.latex, r"\frac{1}{3}");
+    click(&ctx, &mut app, "Ответ");
+    assert!(app.show_answer);
+    let copied = click(&ctx, &mut app, "Скопировать чтение");
+    assert!(
+        copied
+            .platform_output
+            .commands
+            .iter()
+            .any(|c| matches!(c,OutputCommand::CopyText(s) if Some(s)==e.words.as_ref()))
+    );
+    let out = frame(&ctx, &mut app, 1110., vec![]);
+    let pos = out
+        .shapes
+        .iter()
+        .find_map(|s| match &s.shape {
+            Shape::Text(t)
+                if t.galley.text() == "LaTeX" && t.visual_bounding_rect().center().x > 555. =>
+            {
+                Some(t.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .unwrap();
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(
+        &ctx,
+        &mut app,
+        1110.,
+        vec![Event::PointerMoved(pos), button(true)],
+    );
+    let copied = frame(&ctx, &mut app, 1110., vec![button(false)]);
+    assert!(
+        copied
+            .platform_output
+            .commands
+            .iter()
+            .any(|c| matches!(c,OutputCommand::CopyText(s) if *s==e.notation.latex))
+    );
+}
+
+#[test]
+fn copy_four_formats_and_preserve_invalid_drafts() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let mut app = Desktop::default();
+    app.goto_section(Section::Mathematics);
     let Ok(Outcome::Complete(a)) = app.result.clone() else {
         panic!()
     };
     let n = a.notation.unwrap();
-    for (label, expected) in [("LaTeX", n.latex), ("MathML", n.mathml)] {
+    for (label, expected) in [
+        ("LaTeX", n.latex),
+        ("MathML", n.mathml),
+        ("Unicode", n.unicode),
+        ("Content", n.content_mathml),
+    ] {
         let out = frame(&ctx, &mut app, 1110., vec![]);
         let pos = out
             .shapes
@@ -302,4 +840,24 @@ fn copy_both_formats_and_preserve_invalid_drafts() {
     app.change_direction(Direction::Parse);
     app.switch_syntax(Syntax::Mathml);
     assert!(matches!(app.result,Ok(Outcome::Complete(ref a)) if a.text.contains("<mfrac>")));
+}
+
+#[test]
+fn switching_direction_reuses_exact_unit_boundaries() {
+    for (l, s, canonical) in [
+        (Locale::Zh, "2 км", "2 km"),
+        (Locale::Zh, "2000 m", "2000 m"),
+        (Locale::Ru, "5 кВт/см²", "5 kW/cm²"),
+        (Locale::En, "2 µA/mm²", "2 µA/mm²"),
+    ] {
+        let mut app = Desktop::new(Request::new(s, l, Kind::Unit));
+        app.change_direction(Direction::Parse);
+        assert!(
+            matches!(&app.result, Ok(Outcome::Complete(x)) if x.value==canonical),
+            "{l} {s} {:?}",
+            app.result
+        );
+        app.change_direction(Direction::Render);
+        assert_eq!(app.request.input, Input::from(s));
+    }
 }

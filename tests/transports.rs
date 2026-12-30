@@ -55,6 +55,63 @@ async fn send(
 }
 
 #[tokio::test]
+async fn user_dictionaries_are_isolated_and_reusable_from_cli() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/examples/dictionaries.json");
+    let (rc, report) = cli(&["check-dictionary", path], b"");
+    assert_eq!(rc, 0, "{report}");
+    let report: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(report["entries"], 5);
+    let server = app(None);
+    for (l, expected) in [
+        (
+            Locale::Ru,
+            "выключатель путевой четырнадцать двенадцать модификация два",
+        ),
+        (Locale::En, "limit switch fourteen twelve modification two"),
+        (Locale::Zh, "行程开关 十四 十二 改型 二"),
+    ] {
+        let input = "ВП14-12М2";
+        let (rc, out) = cli(
+            &[
+                "render",
+                "--dictionary",
+                path,
+                "-k",
+                "marking",
+                "-l",
+                l.as_str(),
+                input,
+                "--plain",
+            ],
+            b"",
+        );
+        assert_eq!(rc, 0);
+        assert_eq!(out.trim(), expected);
+        let mut q = Request::new(input, l, Kind::Marking);
+        let plain = serde_json::to_vec(&q).unwrap();
+        q.dictionaries =
+            parse_dictionaries(include_bytes!("../examples/dictionaries.json")).unwrap();
+        let inline = serde_json::to_vec(&q).unwrap();
+        for (command, payload) in [("batch", &plain), ("request", &plain), ("request", &inline)] {
+            let (rc, out) = cli(&[command, "--dictionary", path], payload);
+            assert_eq!(rc, 0);
+            assert_eq!(
+                serde_json::from_str::<serde_json::Value>(&out).unwrap()["text"],
+                expected
+            );
+        }
+        for (body, applied) in [(inline, true), (plain, false)] {
+            let (status, response) = send(server.clone(), "POST", "/v1/convert", body, "").await;
+            assert_eq!(status, StatusCode::OK);
+            let result: serde_json::Value = serde_json::from_slice(&response).unwrap();
+            assert_eq!(result["text"] == expected, applied);
+            assert!(result.get("dictionaries").is_none());
+            assert!(!result.to_string().contains("ОТК"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn parity() {
     let mut ordinal = Request::new("4", Locale::Ru, Kind::Ordinal);
     ordinal.form = Form::Mixed;
@@ -71,6 +128,41 @@ async fn parity() {
     );
     xml.syntax = Some(Syntax::Mathml);
     xml.form = Form::Latex;
+    let mut content = Request::new(
+        r#"<math><apply><csymbol cd="arith1">power</csymbol><cn>2</cn><cn>3</cn></apply></math>"#,
+        Locale::Zh,
+        Kind::Expression,
+    );
+    content.syntax = Some(Syntax::ContentMathml);
+    content.form = Form::Evaluate;
+    let mut expanded = Request::new(r"\pow{3+4}", Locale::Ru, Kind::Expression);
+    expanded.context.insert(
+        "macros".into(),
+        "% многострочный контекст\n\\newcommand{\\pow}[2][2]{(#2)^{#1}}".into(),
+    );
+    expanded.form = Form::ContentMathml;
+    let mut recovered = Request::new("one plus two", Locale::En, Kind::Expression);
+    recovered.direction = Direction::Parse;
+    recovered.syntax = Some(Syntax::ContentMathml);
+    for (req, token) in [
+        (&content, "8"),
+        (&expanded, "<power/>"),
+        (&recovered, "<plus/>"),
+    ] {
+        assert!(matches!(convert(req), Ok(Outcome::Complete(o)) if o.text.contains(token)));
+    }
+    let mut integral = Request::new("∫₀¹ x² dx", Locale::Ru, Kind::Expression);
+    integral.syntax = Some(Syntax::Unicode);
+    integral.form = Form::Evaluate;
+    let mut prime = Request::new("f'(2)", Locale::Zh, Kind::Expression);
+    prime.context.insert("bindings".into(), "f(x)=x^3".into());
+    prime.form = Form::Evaluate;
+    let mut matrix = Request::new(
+        r"\begin{bmatrix}1&2\\3&4\end{bmatrix}",
+        Locale::En,
+        Kind::Expression,
+    );
+    matrix.form = Form::Unicode;
     let mut localized = Request::new("4", Locale::Ru, Kind::Ordinal);
     localized.ui_language = Some(UiLanguage::ZhCn);
     let mut batch = Vec::new();
@@ -81,11 +173,23 @@ async fn parity() {
         supplied,
         reverse,
         formula,
+        integral,
+        prime,
+        matrix,
         xml,
+        content,
+        expanded,
+        recovered,
+        Request::new(r"\def\repeat{\repeat}\repeat", Locale::Ru, Kind::Expression),
         localized,
         Request::new("1/0", Locale::En, Kind::Fraction),
         Request::new("03/04/2025", Locale::Ru, Kind::Date),
         Request::new("-0.00", Locale::Ru, Kind::Decimal),
+        Request::new("ВП14-12М2, 220 В, 50 Гц, α=30°.", Locale::Ru, Kind::Marking),
+        Request::new("K12β3-007", Locale::En, Kind::Marking),
+        Request::new("3 кВт·ч", Locale::Zh, Kind::Unit),
+        Request::new("5 ОКЕИ:796", Locale::En, Kind::Unit),
+        Request::new("15 千米", Locale::Ru, Kind::Unit),
     ] {
         let body = serde_json::to_vec(&req).unwrap();
         let wanted = Response::from(convert(&req));
@@ -105,6 +209,67 @@ async fn parity() {
             .map(|s| serde_json::from_str::<Response>(s).unwrap())
             .collect::<Vec<_>>(),
         answers
+    );
+}
+
+#[tokio::test]
+async fn dictionary_pages_match_across_transports() {
+    let router = app(None);
+    for (locale, term, code) in [
+        (Locale::Ru, "毫安培", "mA"),
+        (Locale::Zh, "кВт", "kW"),
+        (Locale::En, "796", "pcs"),
+    ] {
+        let body = serde_json::json!({"locale":locale,"query":term});
+        let (status, data) = send(
+            router.clone(),
+            "POST",
+            "/v1/units",
+            body.to_string().into_bytes(),
+            "",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let want = unit_page(locale, term, 0).unwrap();
+        assert_eq!(want["items"][0]["code"], code);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&data).unwrap(),
+            want
+        );
+        let (rc, result) = cli(&["units", term, "-l", locale.as_str()], &[]);
+        assert_eq!(rc, 0);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&result).unwrap(),
+            want
+        );
+    }
+    for data in [
+        r#"[]"#,
+        r#"{"locale":"ru-RU","unknown":"x"}"#,
+        r#"{"locale":"zh-CN","query":0}"#,
+    ] {
+        let (status, _) = send(
+            router.clone(),
+            "POST",
+            "/v1/units",
+            data.as_bytes().to_vec(),
+            "",
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let bad = serde_json::json!({"locale":"en-US","query":"x".repeat(limits::FIELD_BYTES+1)});
+    assert_eq!(
+        send(
+            router,
+            "POST",
+            "/v1/units",
+            bad.to_string().into_bytes(),
+            ""
+        )
+        .await
+        .0,
+        StatusCode::PAYLOAD_TOO_LARGE
     );
 }
 

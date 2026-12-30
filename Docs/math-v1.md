@@ -1,10 +1,10 @@
-# Formulas and identifiers · rules 1.1.0
+# Formulas and identifiers · rules 1.5.0
 
-LaTeX, Presentation MathML and plain text feed the same typed syntax tree. Literals use the numeric readers. Multiplication must be explicit. The parser rejects unsupported commands, environments, proof instructions and symbols. It does not execute TeX, macros, HTML, external links or file operations. Parentheses are preserved. LaTeX braces group terms, with grouping spoken when needed.
+LaTeX, Unicode, Presentation MathML, Content MathML and controlled readings in three languages share a typed expression tree. This dictionary covers the mathematical notation accepted by Numera. [Notation](notation-v1.md) explains interchange and [Evaluation](evaluation.md) describes the supported calculations and their domains. The [macro expander](notation-v1.md#user-defined-latex-commands) handles declarations locally. File access and external commands are disabled. The [example gallery](examples.html) uses the same formula trees as the desktop app.
 
 ## Syntax and readings
 
-Precedence increases down the first five rows. Only one comparison is allowed per level. Ordinary arithmetic associates to the left. Exponentiation associates to the right and binds more tightly than a unary sign, so `-2^2` evaluates to −4. Plain function arguments require parentheses. LaTeX also accepts braces or paired `\left(` and `\right)`. The [notation guide](notation-v1.md) maps structural MathML elements to this grammar. The separate `ratio` and `fraction` classes have their own grammars.
+From lowest to highest, the grammar binds implications, logical disjunction and conjunction, comparisons, set union and intersection, addition, multiplication, unary signs, powers, and postfix operators. Comparison chains test adjacent pairs. Powers associate to the right, so `-2^2` evaluates to −4. Visible parentheses survive conversion. Braces delimit operator arguments. Use paired `\left(` and `\right)` for scaled parentheses.
 
 | Text | Additional LaTeX | ru-RU | en-US | zh-CN |
 | --- | --- | --- | --- | --- |
@@ -19,16 +19,38 @@ Precedence increases down the first five rows. Only one comparison is allowed pe
 | Stacked fraction | `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}` | дробь … делённое на … конец дроби | fraction … over … end fraction | 分数 b 分之 a 分数结束 |
 | sin, cos, tan | `\sin \cos \tan` | синус, косинус, тангенс | sine, cosine, tangent | 正弦, 余弦, 正切 |
 | log, ln, abs | `\log \ln \abs` | логарифм, натуральный логарифм, модуль | logarithm, natural logarithm, absolute value | 对数, 自然对数, 绝对值 |
+| ∫, ∬, ∭, ∮ | `\int \iint \iiint \oint` | интеграл, двойной, тройной, контурный интеграл | integral, double, triple, contour integral | 积分, 二重积分, 三重积分, 围道积分 |
+| d/dx, ∂/∂x | `\frac{d}{dx}`, `\frac{\partial}{\partial x}` | производная, частная производная | derivative, partial derivative | 导数, 偏导数 |
+| ′, ″ | `'`, `''`, `^{\prime}` | штрих, два штриха | prime, double prime | 一撇, 两撇 |
+| lim, →, ∞ | `\lim \to \infty` | предел, стремится к, бесконечность | limit, tends to, infinity | 极限, 趋于, 无穷大 |
+| ∑, ∏ | `\sum \prod` | сумма, произведение | sum, product | 求和, 连乘 |
+| ∈, ∉ | `\in \notin` | принадлежит, не принадлежит | belongs to, does not belong to | 属于, 不属于 |
+| ∀, ∃ | `\forall \exists` | для любого, существует | for all, there exists | 对任意, 存在 |
+| ∪, ∩ | `\cup \cap` | объединение, пересечение | union, intersection | 并, 交 |
+| ∇, ∇·, ∇×, ∇² | `\nabla`, with `\cdot`, `\times`, `^2` | градиент, дивергенция, ротор, лапласиан | gradient, divergence, curl, laplacian | 梯度, 散度, 旋度, 拉普拉斯算子 |
+| !, !! | `!`, `!!` | факториал, двойной факториал | factorial, double factorial | 阶乘, 双阶乘 |
+| binom(n;k) | `\binom{n}{k}` | биномиальный коэффициент | binomial coefficient | 二项式系数 |
+| x₁, v⃗ | `x_{1}`, `\vec{v}` | с индексом, вектор | subscript, vector | 下标, 向量 |
 
-The Greek names listed below also work as LaTeX commands, including `\pi`. Compound arguments have audible boundaries. In `root(3,27)` the comma after the integer degree separates arguments even for ru-RU. Use a point for decimals in such calls. Scaled parentheses must be paired. A second superscript after an explicitly grouped exponent requires parentheses.
+## Reading and recovering formulas
 
-For `direction=parse, kind=expression` the reverse grammar accepts an unsigned integer or identifier, or two such atoms with one operator from `+ - * / = < >`. Complex expressions and spoken stacked fractions support only forward reading. Use `kind=fraction` to recover ordinary fractions from words.
+Select `form=words` to get the written reading of a tree. The reader marks the end of compound operations. The inverse parser uses these phrases to recover the scope of fractions, roots, scripts, derivatives, limits, integrals, quantifiers, vectors and table rows. Chinese uses adjoining phrases without spaces. Use `direction=parse` with `syntax=latex`, `mathml`, `content_mathml` or `unicode` to recover notation. Use `form=evaluate` to calculate directly from the reading. The supported grammar is the controlled reading from this engine. Free dictation may require rewording.
 
-`form=evaluate` returns the reduced rational or integer together with the AST. Allowed nodes are decimal or integer literals, parentheses, unary signs, `+ - * / ^` and stacked fractions. Exponents must be integers in 0–32. Division by zero and `0^0` are undefined. Variables, comparisons and functions are rejected in this mode. Reading and format conversion do not evaluate the formula.
+The following readings recover `∫₀¹ x² dx`. They also evaluate to `1/3` in the [spoken calculation tests](../tests/fixtures/spoken_eval.tsv).
+
+| Language | Reading |
+| --- | --- |
+| ru-RU | интеграл нижний предел ноль верхний предел один подынтегральная функция икс в степени два по икс конец интеграла |
+| en-US | integral from zero to one of ex to the power of two with respect to ex end integral |
+| zh-CN | 积分下限零上限一被积函数艾克斯的二次方对艾克斯积分结束 |
+
+Additional vocabulary includes `cot sec csc exp sinh cosh tanh arcsin arccos arctan det tr norm`, set inclusion, empty sets, set difference, number domains, logical operators and arrows. See the [complete term tables](../src/languages/math.rs) and [command aliases](../src/expression/symbols.rs).
+
+Use explicit multiplication for maximum clarity. Numeric coefficients such as `2x`, adjacent groups such as `(x+1)(x-1)` and separate single-letter factors such as `x y` are accepted. A function name followed by parentheses denotes application. Concatenations of two or three Cartesian coordinates such as `xy` and `xyz` in calculus input denote products. Otherwise a run of Latin letters is a single identifier. Use a decimal point inside lists. In `root(3,27)` the comma always separates the degree from the radicand.
 
 ## Identifiers
 
-Use a Latin letter followed by Latin letters, ASCII digits or `_`, or one lowercase Greek letter from the table. The expression grammar reserves `sqrt`, `root`, `sin`, `cos`, `tan`, `log`, `ln` and `abs` for functions. The `identifier` class reads them as names. Use `pronunciation=literal` to retain the literal spelling. Letter-by-letter readings mark uppercase with “заглавная”, “capital” or “大写” and underscores with “подчёркивание”, “underscore” or “下划线”. Multi-letter names have spaces between elements. A single letter uses its mathematical name. Digits are read individually.
+Use a Latin letter followed by Latin letters, ASCII digits or `_`, or a single Greek letter. The dictionary covers all 24 upper- and lowercase Greek letters and the variants ϵ, ϑ, ϰ, ϖ, ϱ, ς and ϕ. For example, `\Gamma`, `\omega`, `\vartheta` and `\varphi` select Γ, ω, ϑ and ϕ. The expression grammar reserves `sqrt`, `root`, `sin`, `cos`, `tan`, `log`, `ln` and `abs` for functions. The `identifier` class reads them as names. Use `pronunciation=literal` to retain the literal spelling. Letter-by-letter readings mark uppercase with “заглавная”, “capital” or “大写” and underscores with “подчёркивание”, “underscore” or “下划线”. Multi-letter names have spaces between elements. A single letter uses its mathematical name. Digits are read individually.
 
 | Set | ru-RU | en-US | zh-CN |
 | --- | --- | --- | --- |
@@ -36,4 +58,4 @@ Use a Latin letter followed by Latin letters, ASCII digits or `_`, or one lowerc
 | n…z | эн, о, пэ, ку, эр, эс, тэ, у, вэ, дубль-вэ, икс, игрек, зет | en, oh, pee, cue, ar, ess, tee, you, vee, double-u, ex, why, zee | 恩, 欧, 皮, 丘, 阿尔, 艾丝, 提, 优, 维, 达不溜, 艾克斯, 歪, 贼德 |
 | α β γ δ θ λ μ π σ φ ω | альфа, бета, гамма, дельта, тета, лямбда, мю, пи, сигма, фи, омега | alpha, beta, gamma, delta, theta, lambda, mu, pi, sigma, phi, omega | 阿尔法, 贝塔, 伽马, 德尔塔, 西塔, 兰姆达, 缪, 派, 西格玛, 斐, 欧米伽 |
 
-These names and phrase boundaries define the project's written protocol. Other spoken variants exist. See entries M1–M4 in the [source register](sources-v1.md).
+These names and phrase boundaries define the project's written protocol. Other spoken variants exist. See entries M1–M5 in the [source register](sources-v1.md).

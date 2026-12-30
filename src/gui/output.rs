@@ -31,9 +31,56 @@ impl Desktop {
         let p = colors(ui);
         self.title(ui, crate::tr().result(), true);
         ui.add_space(5.);
-        let preview_height = preview::show(ui, self.request.kind, data);
+        let y = ui.cursor().min.y;
+        if let Some(evaluation) = &data.evaluation {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.;
+                for (value, label) in [
+                    (false, crate::tr().source_formula()),
+                    (true, crate::tr().computed_answer()),
+                ] {
+                    let active = self.show_answer == value;
+                    let button =
+                        Button::new(bold(label, 14., if active { p.result } else { SOFT }))
+                            .fill(if active {
+                                MINT
+                            } else {
+                                Color32::from_white_alpha(12)
+                            })
+                            .stroke(Stroke::NONE)
+                            .corner_radius(8)
+                            .min_size(vec2(90., 28.));
+                    if ui.add(button).clicked() {
+                        self.show_answer = value;
+                        self.copied = None;
+                    }
+                }
+                if let Some(words) = &evaluation.words {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        let label = crate::tr().copy_reading();
+                        let short = if ui.available_width() < 155. {
+                            "⧉"
+                        } else {
+                            label
+                        };
+                        if ui
+                            .add(Button::new(text(short, 14., MINT)).frame(false))
+                            .on_hover_text(label)
+                            .clicked()
+                        {
+                            ui.ctx().copy_text(words.clone());
+                        }
+                    });
+                }
+            });
+        }
+        let chosen = data.evaluation.as_ref().filter(|_| self.show_answer);
+        let notation = chosen.map(|v| &v.notation).or(data.notation.as_ref());
+        let preview_height =
+            ui.cursor().min.y - y + preview::show(ui, self.request.kind, data, self.show_answer);
         let code = self.request.form.notation().is_some()
             || self.request.direction == Direction::Parse
+                && self.request.form != Form::Evaluate
                 && self.request.syntax.is_some_and(|s| s != Syntax::Text);
         let height = (min - 107. - preview_height).max(100.);
         ScrollArea::vertical()
@@ -44,7 +91,13 @@ impl Desktop {
                 let len = data.text.chars().count();
                 let size: f32 = if len > 160 {
                     18.
-                } else if len > 55 {
+                } else if len > 55
+                    || len > 27
+                        && matches!(
+                            self.request.kind,
+                            Kind::Marking | Kind::Text | Kind::Code | Kind::Unit
+                        )
+                {
                     24.
                 } else {
                     29.
@@ -63,6 +116,9 @@ impl Desktop {
                     )
                 };
                 ui.add(Label::new(result).wrap().selectable(true));
+                if let Some(words) = data.evaluation.as_ref().and_then(|v| v.words.as_deref()) {
+                    ui.add(Label::new(text(words, 16., SOFT)).wrap().selectable(true));
+                }
                 for alt in &data.alternatives {
                     ui.add_space(10.);
                     ui.add(Label::new(text(&alt.label, 14., SOFT)).wrap());
@@ -87,7 +143,13 @@ impl Desktop {
         ui.add_space(8.);
         let now = ui.input(|i| i.time);
         let copied = self.copied.is_some_and(|t| t + 1.6 > now);
+        let compact = ui.available_width() < 582.;
+        let narrow = ui.available_width() < 423.;
         ui.horizontal(|ui| {
+            if compact {
+                ui.spacing_mut().button_padding.x = 6.;
+                ui.spacing_mut().item_spacing.x = 6.;
+            }
             let copied_main = copied && self.copied_syntax.is_none();
             let b = Button::new(bold(
                 if copied_main {
@@ -95,12 +157,21 @@ impl Desktop {
                 } else {
                     crate::tr().copy()
                 },
-                16.,
+                if narrow { 14. } else { 16. },
                 p.result,
             ))
             .fill(if copied_main { MINT } else { WHITE })
             .stroke(Stroke::NONE)
-            .min_size(vec2(136., 42.))
+            .min_size(vec2(
+                if narrow {
+                    72.
+                } else if compact {
+                    100.
+                } else {
+                    136.
+                },
+                42.,
+            ))
             .corner_radius(10);
             if ui
                 .add(b)
@@ -113,20 +184,36 @@ impl Desktop {
                 ui.ctx().request_repaint_after_secs(1.7);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if let Some(n) = &data.notation {
-                    ui.spacing_mut().item_spacing.x = 6.;
+                if let Some(n) = notation {
+                    ui.spacing_mut().item_spacing.x = if narrow { 3. } else { 6. };
+                    if narrow {
+                        ui.spacing_mut().button_padding.x = 3.;
+                    }
                     for (syntax, name, source) in [
+                        (Syntax::Unicode, "Unicode", &n.unicode),
+                        (Syntax::ContentMathml, "Content", &n.content_mathml),
                         (Syntax::Mathml, "MathML", &n.mathml),
                         (Syntax::Latex, "LaTeX", &n.latex),
                     ] {
                         let done = copied && self.copied_syntax == Some(syntax);
                         let b = if done {
                             Button::new(bold("✓", 14., p.result))
+                        } else if compact {
+                            Button::new(bold(name, if narrow { 12. } else { 14. }, WHITE))
                         } else {
                             Button::new((copy_icon(), bold(name, 14., WHITE))).gap(6.)
                         };
                         let b = b
-                            .min_size(vec2(99., 40.))
+                            .min_size(vec2(
+                                if narrow {
+                                    50.
+                                } else if compact {
+                                    68.
+                                } else {
+                                    99.
+                                },
+                                40.,
+                            ))
                             .corner_radius(10)
                             .fill(if done {
                                 MINT
@@ -138,7 +225,13 @@ impl Desktop {
                             .push_id(("copy", syntax), |ui| ui.add(b))
                             .inner
                             .on_hover_cursor(CursorIcon::PointingHand)
-                            .on_hover_text(crate::tr().copy_notation(name))
+                            .on_hover_text(crate::tr().copy_notation(
+                                if syntax == Syntax::ContentMathml {
+                                    "Content MathML"
+                                } else {
+                                    name
+                                },
+                            ))
                             .clicked()
                         {
                             ui.ctx().copy_text(source.clone());

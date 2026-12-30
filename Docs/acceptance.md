@@ -1,4 +1,108 @@
-# Verification of Numera 0.2.0
+# Verification of Numera 0.6.0
+
+December 30, 2026 · rule set `1.5.0` · Windows x64, MSVC · Rust 1.101.0.
+
+The [seven desktop sections](units-ru.md#выбор-режима) cover all 18 input types. Text keeps `ВП14-12М2` intact. Markings reads it as “ВП четырнадцать двенадцать М два” with the built-in rules. The [example dictionary](../examples/dictionaries.json) is optional.
+
+## Local checks for 0.6.0
+
+| Check | Result |
+| --- | --- |
+| Rust suites | 199 tests passed with all features and 167 without default features. The CLI, HTTP service and GUI also compiled individually |
+| Optimized Windows x64 | 199 passed with the static CRT. The 19 property tests used `PROPTEST_CASES=20000` for 380,000 generated cases, including angular equations, grouped markings and dictionary templates |
+| Navigation | Exercised all seven sections and their examples in Russian, English and Chinese. Checked widths from 520 to 1,110 points, restoration of drafts and validation errors, reading language, direction, syntax, context, scientific notation and the formula gallery |
+| Text and models | Verified separate scopes for numeric codes, mathematical names, prose and factory models. Checked spaced fields, Greek indices, leading zeros, dotted numbers, dashes, adjoining quantities and Cyrillic headings. A 16,371-byte sample preserved all 321 CRLF lines and the exact source in both readers across three languages |
+| [User dictionaries](dictionaries-ru.md) | Tested create, edit, rename, search, preview, enable, precedence, delete, import, export, persistence, invalid changes and conflicting writes. A factory override cannot shadow a term or unit in Text. Local dictionaries stay outside copied request JSON |
+| Angles | Verified “альфа равна тридцати градусам” in prose and formulas. Read degrees in all three languages, parsed the readings back to expressions and checked LaTeX, Unicode, Presentation MathML and Content MathML round trips. Evaluated `sin(30°)` to within 10⁻¹⁰ of 0.5 |
+| Catalog and schema | 241 forward and 70 reverse profiles. Independent Draft 2020-12 validation passed for 593 valid requests, 38 expected rejections and 631 responses |
+| Formula and unit data | The [W3C MathML 3 XSD](https://www.w3.org/Math/XMLSchema/mathml3/) accepted 1,376 exports and 60 formula displays. The two offline pages reproduced from source. Unit tests cover 2,505 entries, 14,384 spellings and 597 OKEI codes |
+| Windows desktop | Opened a test copy using isolated dictionaries. Checked the default angle, model readings with and without the example, grouped and digit-by-digit reading, phone numbers, switching sections and restoring a saved library. Visually inspected fractions, exponents, integrals, derivatives, macro and Content MathML examples |
+| Archives | Verified internal hashes in both binary packages and the source ZIP. Exercised the packaged Windows CLI and HTTP service, all 46 JSON Lines queries and 13 commands from the Russian guides. The extracted source passed the no-default-features tests and both HTML checks |
+| Quality | Formatting, Clippy, rustdoc with warnings treated as errors, five Python verification tests and 2,125 named character references passed. An offline Cargo audit checked 434 dependencies against 1,711 cached advisories |
+| Targets | Built all three executables for Windows x64 and cross-compiled all three for Linux x64. Linux x64 and Apple Silicon passed `cargo check --all-targets --all-features` |
+
+These local builds are unsigned. Linux execution and AT-SPI, macOS linking and execution remain unverified for this version. No remote build or publication was performed. See [CI instructions](ci.md) for reproduction steps.
+
+---
+
+# Archived verification of Numera 0.5.0
+
+December 30, 2026 · rule set `1.4.0` · Windows x64, MSVC · Rust 1.101.0.
+
+This build adds the [measurement dictionary](units.html) and readings of [technical prose and model numbers](units-ru.md) in Russian, US English and Simplified Chinese. It includes the [formula gallery](examples.html), both Content MathML profiles and local LaTeX macros.
+
+## Local checks for 0.5.0
+
+| Check | Result |
+| --- | --- |
+| Rust suites | 171 passed with all features and 148 without default features. CLI, HTTP and GUI passed separate compilation checks |
+| Optimized Windows x64 | 171 passed with the static CRT. The 17 property tests used `PROPTEST_CASES=20000` for 340,000 generated cases, including alphanumeric fields and unit round trips |
+| Measurements | [Dictionary tests](../tests/unit_dictionary.rs) cover 2,505 entries, 14,384 distinct default spellings in all three languages, both isolated and in prose, and the 597 distinct identifiers in [okei.tsv](../src/measure/okei.tsv). The identifiers comprise 545 main entries and 52 additional entries in Annex A. The spelling count includes aliases, names and explicit code forms |
+| Agreement and inverse conversion | Seven quantities per language per entry, 52,605 checks with the unit key. Also tested recovery without context, ambiguous Chinese boundaries, case-sensitive prefixes, explicit alternate meanings, scientific quantities and composed units |
+| Technical text | [Reading tests](../tests/technical_text.rs) cover model numbers, separators, dimensions, leading zeros, Greek letters and typographic variants. All 39 readings in the [guide](units-ru.md) match the text engine |
+| Catalog and schema | 235 forward and 70 reverse profiles. Independent Draft 2020-12 validation passed for 580 valid requests, 31 expected rejections and 611 replies |
+| Formula compatibility | [Content MathML fixtures](../tests/fixtures/content.tsv) and macro, operator and evaluation suites passed. The [W3C MathML 3 XSD](https://www.w3.org/Math/XMLSchema/mathml3/) accepted 1,376 exported documents plus 60 displays from 30 gallery entries |
+| Offline pages | Both checked-in HTML files reproduce from the Rust generators. A local JavaScript harness exercised every page of the dictionary in all three languages plus search, exact symbol case and empty results. Browser rendering of the local HTML files was not inspected |
+| Windows application | The extracted GUI displayed the exact requested model reading on one line. Checked a technical paragraph in all three languages, lookup of a Cyrillic abbreviation with Chinese output, and conversion back to `2 kWh`. The gallery displayed integrals, derivatives and macros. A LaTeX macro converted through Content MathML evaluated to 49 |
+| Packaged interfaces | Verified archive hashes, ran the Windows CLI and HTTP checks, all 42 JSON Lines requests and the Russian guide commands. A 16,350-byte paragraph preserved the complete source and line count in all three languages. The extracted source passed 148 library tests and both offline page checks |
+| Quality | Formatting, Clippy, rustdoc with warnings treated as errors, Python verifier tests and workflow syntax passed. Offline Cargo audit checked 431 dependencies against a local cache of 1,711 advisories |
+| Targets | Built all three Windows x64 executables and cross-compiled Linux x64 with cargo-zigbuild 0.25.0 and Zig 0.17.1. Linux x64 and Apple Silicon passed `cargo check --all-targets --all-features` |
+
+These are local unsigned builds. Linux runtime behavior and accessibility, macOS linking and execution remain unverified. No remote build or publication was performed. See [CI instructions](ci.md) for reproduction steps.
+
+---
+
+# Archived verification of Numera 0.4.0
+
+December 30, 2026 · rule set `1.3.0` · Windows x64, MSVC · Rust 1.101.0.
+
+This build adds Content MathML conversion, LaTeX declarations and the [interactive example gallery](examples.html). See the [notation guide](notation-v1.md) for accepted syntax, the two Content profiles and resource limits.
+
+## Local checks for 0.4.0
+
+| Check | Result |
+| --- | --- |
+| Rust test suites | 144 passed with all features and 124 without default features. CLI, HTTP and GUI also passed separate compilation checks |
+| Optimized Windows x64 | 144 passed with the static CRT. The 15 property tests used `PROPTEST_CASES=20000` for 300,000 generated cases |
+| Semantic vocabulary | The [139 reference expressions](../tests/fixtures/content.tsv) exercise 150 element names from the [Content MathML 3 grammar](https://www.w3.org/TR/MathML3/appendixa.html). They cover 135 expected results and four expressions without a computed result. Tests cover three readings, reverse conversion and both Content profiles |
+| Independent MathML checks | The [W3C MathML 3 XSD](https://www.w3.org/Math/XMLSchema/mathml3/) accepted 1,376 exported formula and answer documents plus 60 visible expressions and answers on the example page. A separate [test](../tests/strict_export.rs) checks the Strict vocabulary and semantics |
+| Character references | Tested all 2,125 semicolon-terminated names from the offline table, including two-code-point sequences. DTDs and external entities remain disabled |
+| LaTeX | Checked variables, optional and delimited arguments, operator declarations, environments, nested scope, derivatives, limits, recursion and resource bounds |
+| Desktop and guide | Checked the live Windows gallery and tested all 30 cards across the three languages, five editor tabs and both reading directions. Verified the generated HTML, JavaScript syntax and copyable expressions programmatically. Browser rendering of the local HTML file was not inspected |
+| Catalog and JSON Schema | 232 forward and 70 reverse profiles. Independent Draft 2020-12 validation passed for 571 valid requests, 27 expected rejections and 598 CLI replies |
+| Quality | Formatting, Clippy, rustdoc with warnings treated as errors, Python verifier tests, workflow syntax and offline gallery reproduction passed. Cargo audit passed against the local advisory cache |
+| Targets | Built all three Windows x64 executables and cross-compiled Linux x64 with cargo-zigbuild 0.25.0 and Zig 0.17.1. Linux x64 and Apple Silicon passed `cargo check --all-targets --all-features` |
+
+The builds are local and unsigned. Linux execution and accessibility inspection, macOS linking and runtime checks remain unverified for this version. No remote build or publication was performed. See [CI instructions](ci.md) to reproduce the checks.
+
+---
+
+# Archived verification of Numera 0.3.0
+
+December 30, 2026 · rule set `1.2.0` · Windows x64, MSVC · Rust 1.101.0.
+
+The [calculation guide](evaluation.md), [notation guide](notation-v1.md) and [Russian walkthrough](math-ru.md) include executable examples. These results describe the bounded mathematical grammar and evaluation methods documented there.
+
+## Local checks for 0.3.0
+
+| Check | Result |
+| --- | --- |
+| `cargo test --locked --offline --all-features` | 113 passed with no failures or ignored tests, including the desktop, CLI, HTTP and documentation |
+| `cargo test --locked --offline --no-default-features` | 95 passed for the core library and its tests |
+| Portable Windows x64 release tests | 113 passed with static CRT linking and `PROPTEST_CASES=20000`. The 13 properties exercised 260,000 generated cases |
+| Catalog | 202 forward and 70 reverse profiles. Tests also reject the remaining 688 combinations of three languages, 16 input classes, 10 forms and two directions |
+| Mathematical notation | Tested the 89 entries in the TeX command table, pairing delimiters where needed. Separate cases cover all 24 Greek letters in both cases and seven alternate forms, structured formulas and direct Content MathML imports |
+| Calculations | Compared exact and approximate values, formula and answer trees, export in all three formats and recovery from readings. Independent generated cases cover polynomials, sums, determinants and quantified predicates over integers |
+| Desktop | Checked the live Windows preview for fractions, integrals, mixed derivatives and a matrix. Automated tests cover language changes, retained bindings, answer selection, clipboard contents and editor examples |
+| JSON Schema Draft 2020-12 | Independent validation of both schemas, 386 valid requests, 21 rejected requests and 407 CLI replies |
+| Formatting, lint and API documentation | `cargo fmt`, direct `rustfmt` checks of the language packs, Clippy for all targets with and without default features, and rustdoc passed with warnings treated as errors where applicable |
+| Packages | Verified member paths and checksums for Windows x64, Linux x64 and source archives. Ran the packaged Windows CLI and HTTP service, checked all batch examples, and passed the five Python verifier tests |
+
+The Windows builds are local and unsigned. The Linux x64 programs were cross-compiled using cargo-zigbuild 0.25.0 and Zig 0.17.1. The Linux and Apple Silicon targets passed `cargo check --all-targets --all-features`. Linux execution, AT-SPI inspection and native macOS linking and execution remain unverified for this version. No remote build, publication or signing was performed. See [CI instructions](ci.md#reproduce-the-checks-locally) to repeat the checks.
+
+---
+
+# Archived verification of Numera 0.2.0
 
 December 30, 2026 · rule set `1.1.0` · Windows x64, MSVC · Rust and Cargo 1.101.0, edition 2024.
 

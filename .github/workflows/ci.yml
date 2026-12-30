@@ -40,6 +40,8 @@ jobs:
           # rustfmt cannot discover the modules expanded by languages! on its own.
           rustfmt --edition 2024 --check src/languages/*.rs
           cargo test --locked --no-default-features
+          cargo run --locked --no-default-features --example gallery -- --check
+          cargo run --locked --no-default-features --example units -- --check
           for feature in cli http gui; do
             cargo check --locked --all-targets --no-default-features --features "$feature"
           done
@@ -123,7 +125,9 @@ jobs:
           name: numera-${{ matrix.os }}
           path: downloaded
       - name: Test archive checks against modified and invalid packages
-        run: python -m unittest discover -s scripts
+        run: |
+          python scripts/generate_entities.py --check
+          python -m unittest discover -s scripts
       - name: Install Linux GUI and accessibility test dependencies
         if: runner.os == 'Linux'
         run: |

@@ -65,12 +65,14 @@ def contents(path):
     expected = "".join(f"{sha256(b).hexdigest()}  {n}\n" for n, b in sorted(data.items()))
     require(expected == manifest, f"Invalid checksum manifest in {path.name}")
     for name in ("README.md", "LICENSE", "CHANGELOG.md", "Docs/api-v1.md",
-                 "Docs/ci.md", "Docs/languages.md", "Docs/notation-v1.md", "examples/queries.jsonl"):
+                 "Docs/ci.md", "Docs/languages.md", "Docs/notation-v1.md", "Docs/examples.html",
+                 "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md",
+                 "examples/queries.jsonl", "examples/dictionaries.json"):
         require(name in data, f"Missing {name}")
     return data
 
 
-def smoke_server(binary, payload, expected):
+def smoke_server(binary, payload, expected, route="/v1/convert"):
     env = dict(os.environ, NUMERA_BIND="127.0.0.1:0")
     env.pop("NUMERA_TOKEN", None)
     process = subprocess.Popen([binary], env=env, stderr=subprocess.PIPE)
@@ -82,7 +84,7 @@ def smoke_server(binary, payload, expected):
         require(match, f"Server failed to start: {banner}")
         client = HTTPConnection("127.0.0.1", int(match[1]), timeout=10)
         try:
-            client.request("POST", "/v1/convert", payload, {"Content-Type": "application/json"})
+            client.request("POST", route, payload, {"Content-Type": "application/json"})
             result = client.getresponse()
             require(result.status == 200 and json.load(result) == expected, "HTTP and CLI disagree")
         finally:
@@ -122,7 +124,48 @@ def smoke(data, atspi=False):
         require(response["text"] == r"\frac{1}{2}", "MathML import failed")
         require(json.loads(run("render", r"\frac{1}{2}+\frac{1}{3}", "-k", "expression",
                                "-f", "evaluate"))["value"] == "5/6", "Exact evaluation failed")
+        integral = json.loads(run("render", "∫₀¹ x² dx", "-k", "expression", "-f", "evaluate"))
+        require(integral["text"] == "1/3" and integral["evaluation"]["notation"]["latex"] == r"\frac{1}{3}",
+                "Integral or answer markup failed")
+        require("∫" in integral["notation"]["unicode"], "Missing original Unicode formula")
+        require("<int/>" in integral["notation"]["content_mathml"], "Missing semantic integral")
+        macro = json.dumps(dict(input=r"\sq{3+4}", locale="ru-RU", kind="expression",
+                                form="evaluate", context={"macros": r"\newcommand{\sq}[1]{(#1)^2}",
+                                                          "content_profile": "strict"})).encode()
+        answer = json.loads(run("request", stdin=macro))
+        require(answer["value"] == "49", "Macro expansion failed")
+        xml = answer["notation"]["content_mathml"]
+        require('<csymbol cd="arith1">power</csymbol>' in xml, "Missing Strict Content power")
+        require(json.loads(run("render", xml, "-k", "expression", "--syntax", "content_mathml",
+                               "-f", "evaluate"))["value"] == "49", "Semantic round-trip failed")
+        smoke_server(folder / ("numera-http" + suffix), macro, answer)
         smoke_server(folder / ("numera-http" + suffix), payload, response)
+        server = folder / ("numera-http" + suffix)
+        for locale, reading in (("ru-RU", "ВП четырнадцать двенадцать М два"),
+                                ("en-US", "ВП fourteen twelve М two"), ("zh-CN", "ВП 十四 十二 М 二")):
+            text = json.dumps(dict(input="ВП14-12М2", locale=locale, kind="marking")).encode()
+            result = json.loads(run("request", stdin=text))
+            require(result["text"] == reading, f"Incorrect {locale} marking")
+        smoke_server(server, text, result)
+        prose = json.dumps(dict(input="ВП14-12М2, α=30°", locale="ru-RU", kind="text")).encode()
+        reading = json.loads(run("request", stdin=prose))
+        require(reading["text"] == "ВП14-12М2, альфа равна тридцати градусам",
+                "Text mode or degree agreement failed")
+        smoke_server(server, prose, reading)
+        path = folder / "example.json"
+        path.write_bytes(data["examples/dictionaries.json"])
+        run("check-dictionary", path)
+        custom = json.loads(run("render", "ВП14-12М2", "-l", "ru-RU", "-k", "marking", "--dictionary", path))
+        require(custom["text"] == "выключатель путевой четырнадцать двенадцать модификация два",
+                "Marking dictionary was not applied")
+        inline = json.dumps(dict(input="ВП14-12М2", locale="ru-RU", kind="marking",
+                                 dictionaries=json.loads(path.read_bytes()))).encode()
+        smoke_server(server, inline, custom)
+        lookup = json.dumps(dict(locale="zh-CN", query="кВт")).encode()
+        found = json.loads(run("units", "кВт", "-l", "zh-CN"))
+        require((found["items"][0]["code"], found["items"][0]["name"]) == ("kW", "千瓦"),
+                "Unit dictionary is missing localized names")
+        smoke_server(server, lookup, found, "/v1/units")
         if atspi:
             from check_atspi import check
             check(folder / "numera-gui")
@@ -147,6 +190,22 @@ def verify(path, native, atspi=False):
     source = path.name.endswith("-source.zip")
     if source:
         for name in ("Cargo.toml", "Cargo.lock", "build.rs", "src/lib.rs", "tests/fixtures/notation.tsv",
+                     "tests/fixtures/spoken_eval.tsv", "src/expression/eval/presentation.rs",
+                     "tests/fixtures/content.tsv", "tests/content_mathml.rs", "tests/macros.rs",
+                     "tests/strict_export.rs", "src/expression/mathml/content/write/strict.rs",
+                     "src/expression/mathml/entities.tsv", "scripts/generate_entities.py",
+                     "scripts/validate_mathml.ps1",
+                     "src/expression/macros.rs", "src/expression/mathml/content/write.rs",
+                     "examples/gallery.rs", "examples/gallery.html", "src/gui/samples.rs",
+                     "examples/units.rs", "examples/units.html", "src/gui/units.rs",
+                     "src/measure/units.tsv", "src/measure/compounds.tsv", "src/measure/okei.tsv",
+                     "src/measure/prefixes.tsv", "src/measure/quantity.rs", "src/measure/units/inverse.rs",
+                     "src/text.rs", "src/text/angle.rs", "src/text/lex.rs", "src/text/russian.rs", "src/marking.rs",
+                     "src/dictionary.rs", "src/dictionary/index.rs", "src/dictionary/pattern.rs",
+                     "src/measure/angle.rs", "src/gui/dictionaries.rs", "src/gui/dictionaries/view.rs",
+                     "src/gui/dictionaries/storage.rs", "src/gui/navigation.rs", "src/gui/examples.rs",
+                     "tests/user_dictionaries.rs", "tests/angles.rs",
+                     "tests/unit_dictionary.rs", "tests/technical_text.rs",
                      "tests/support/reference.rs", "build_support/messages.rs", "src/languages/mod.rs",
                      "locales/en-US.lang", "locales/ru-RU.lang", "locales/zh-CN.lang",
                      ".github/workflows/ci.yml", ".github/workflows/release.yml", ".github/dependabot.yml",

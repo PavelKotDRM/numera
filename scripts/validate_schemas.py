@@ -7,6 +7,7 @@
 Run after cargo build --locked --bin numera, or pass the path to a built binary.
 """
 import csv
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -34,14 +35,20 @@ def examples(catalog):
                 if locale == "ru-RU" and (q["form"] in ("ordinal", "mixed") or q["kind"] == "ordinal"):
                     q["context"] = {"profile": "citation"}
                 yield q, row[locale]
-                if profiles[locale, row["kind"], q["form"]]:
+                if q["form"] != "evaluate" and profiles[locale, row["kind"], q["form"]]:
                     yield dict(q, direction="parse", input=row[locale]), row["value"]
                 if q["form"] == "words" and (locale, row["kind"], "numeric") in profiles:
                     yield dict(q, form="numeric", context={}), row["value"]
+    with (ROOT / "tests/fixtures/spoken_eval.tsv").open(encoding="utf-8") as file:
+        for row in csv.DictReader(file, delimiter="\t"):
+            for locale in locales:
+                if (locale, "expression", "evaluate") in profiles:
+                    yield dict(locale=locale, kind="expression", form="evaluate",
+                               direction="parse", input=row[locale]), row["value"]
     with (ROOT / "tests/fixtures/notation.tsv").open(encoding="utf-8") as file:
         for row in csv.DictReader(file, delimiter="\t"):
             for locale in locales:
-                for source, target in (("latex", "mathml"), ("mathml", "latex")):
+                for source, target in permutations(("latex", "mathml", "content_mathml", "unicode"), 2):
                     if (locale, row["kind"], target) not in profiles:
                         continue
                     yield dict(locale=locale, kind=row["kind"], form=target,
@@ -55,6 +62,10 @@ def main():
     req = Draft202012Validator(schemas["request"])
     reply = Draft202012Validator(schemas["response"])
     catalog = json.loads(subprocess.check_output([PROGRAM, "catalog"]))
+    kinds = [k for s in catalog["sections"] for k in s["kinds"]]
+    assert len(set(kinds)) == len(kinds)
+    assert set(kinds) == {row["kind"] for row in catalog["entries"]}
+    library = json.loads((ROOT / "examples/dictionaries.json").read_bytes())
     good = list(examples(catalog))
     expected_profiles = sum(1 + profile["parse"]
                             for entry in catalog["entries"] for profile in entry["profiles"])
@@ -74,12 +85,52 @@ def main():
         (dict(typed, float=dict(policy="fixed", places=2)), "one point one two"),
         (dict(typed, input={"f64": -0.0}), "minus zero"),
         (dict(base, kind="expression", syntax="latex", input=r"\frac{1}{3}", form="evaluate"), "1/3"),
+        (dict(base, kind="expression", syntax="unicode", input="∫₀¹ x² dx", form="evaluate"), "1/3"),
+        (dict(base, kind="expression", direction="parse", input="два плюс три", form="evaluate"), "5"),
+        (dict(base, kind="expression", input="f′(2)", context={"bindings": "f(t)=t^3"}, form="evaluate"), "12"),
+        (dict(base, kind="expression", input="∇{x²+y²}", context={"variables": "x,y"}, form="evaluate"), "⟨2*x, 2*y⟩"),
+        (dict(base, kind="expression", input="5!", form="unicode"), "5!"),
+        (dict(base, kind="expression", input=r"\sq{3+4}", form="evaluate",
+              context={"macros": r"\newcommand{\sq}[1]{{#1}^2}"}), "49"),
+        (dict(base, kind="expression", input=r"\квадрат{5}", form="evaluate",
+              context={"macros": "%" + "x" * 400 + "\n" + r"\def\квадрат#1{(#1)^2}"}), "25"),
+        (dict(base, kind="expression", syntax="content_mathml", form="evaluate",
+              input="<apply><gcd/><cn>24</cn><cn>36</cn></apply>"), "12"),
+        (dict(base, kind="expression", syntax="latex", form="evaluate", input=r"\int_0^1\sq{x}\,dx",
+              context={"content_profile": "strict", "macros": r"\newcommand{\sq}[1]{{#1}^2}"}), "1/3"),
+        (dict(base, kind="expression", form="evaluate",
+              input='<apply><csymbol cd="arith1">plus</csymbol><cn>4</cn><cn>5</cn></apply>'), "9"),
+        (dict(base, kind="text", input="ВП14-12М2"), "ВП14-12М2"),
+        (dict(base, kind="marking", input="ВП14-12М2"), "ВП четырнадцать двенадцать М два"),
+        (dict(base, kind="text", input="α=30°"), "альфа равна тридцати градусам"),
+        (dict(base, kind="expression", input=r"\alpha=30^\circ"), "альфа равна тридцати градусам"),
+        (dict(base, kind="marking", input="ВП14-12М2", dictionaries=library),
+         "выключатель путевой четырнадцать двенадцать модификация два"),
+        (dict(base, kind="text", locale="zh-CN", input="ОТК", dictionaries=library), "质量控制部"),
+        (dict(base, kind="unit", locale="en-US", input="2 сб.ед.", dictionaries=library), "two assemblies"),
+        (dict(base, kind="text", locale="zh-CN", input="电压220V"), "电压二百二十伏特"),
+        (dict(base, kind="marking", locale="en-US", input="14-12"), "fourteen twelve"),
+        (dict(base, kind="code", locale="en-US", input="14-12"), "one four one two"),
+        (dict(base, kind="unit", input="2 pc", context={"unit": "ОКЕИ:796"}), "две штуки"),
+        (dict(base, kind="unit", locale="en-US", input="2 千米/小时"), "two kilometers per hour"),
+        (dict(base, kind="unit", locale="zh-CN", input="2", context={"unit": "кВт·ч"}), "两千瓦时"),
         (dict(base, kind="ordinal"), "needs_context"),
         (dict(base, kind="date", input="03/04/2025"), "error"),
     ])
     invalid = [
         dict(base, ui_language="und"),
         dict(base, kind="date", context={"unit": "kg"}),
+        dict(base, kind="text", direction="parse"),
+        dict(base, kind="text", form="numeric"),
+        dict(base, kind="text", context={"purpose": "marking"}),
+        dict(base, kind="code", context={"purpose": "unknown"}),
+        dict(base, kind="code", context={"purpose": "marking"}),
+        dict(base, kind="marking", direction="parse"),
+        dict(base, kind="marking", form="numeric"),
+        dict(base, kind="marking", syntax="latex"),
+        dict(base, kind="text", dictionaries="private.json"),
+        dict(base, kind="text", dictionaries=[dict(name="A", entries=[dict(key="B", ru="В", en="B")])]),
+        dict(base, kind="text", dictionaries=[dict(name="A", entries=[], unknown=True)]),
         dict(base, context={"case": "invalid"}),
         dict(base, context={"animacy": "animate", "case": "nominative"}),
         dict(base, kind="ordinal", context={"gender": "masculine", "number": "plural"}),
@@ -91,6 +142,12 @@ def main():
         dict(base, form="evaluate"),
         dict(base, kind="date", syntax="text"),
         dict(base, kind="expression", syntax="html"),
+        dict(base, kind="expression", context={"macros": "x" * 8193}),
+        dict(base, kind="expression", context={"macros": {"x": "1"}}),
+        dict(base, kind="date", context={"macros": r"\def\x{1}"}),
+        dict(base, kind="date", context={"content_profile": "strict"}),
+        dict(base, kind="expression", context={"content_profile": "unknown"}),
+        dict(base, kind="currency", form="content_mathml"),
         dict(base, kind="expression", direction="parse", form="latex"),
         dict(base, kind="currency", form="mathml"),
         dict(base, unknown="x"),

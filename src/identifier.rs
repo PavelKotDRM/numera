@@ -3,9 +3,47 @@ use crate::{
     words, *,
 };
 
-const GREEK: [char; 11] = ['α', 'β', 'γ', 'δ', 'θ', 'λ', 'μ', 'π', 'σ', 'φ', 'ω'];
-pub(crate) const GREEK_COMMANDS: [&str; 11] = [
-    "alpha", "beta", "gamma", "delta", "theta", "lambda", "mu", "pi", "sigma", "phi", "omega",
+const GREEK: [char; 31] = [
+    'α', 'β', 'γ', 'δ', 'θ', 'λ', 'μ', 'π', 'σ', 'φ', 'ω', 'ε', 'ζ', 'η', 'ι', 'κ', 'ν', 'ξ', 'ο',
+    'ρ', 'τ', 'υ', 'χ', 'ψ', 'ϵ', 'ϑ', 'ϰ', 'ϖ', 'ϱ', 'ς', 'ϕ',
+];
+pub(crate) const GREEK_COMMANDS: [&str; 31] = [
+    "alpha",
+    "beta",
+    "gamma",
+    "delta",
+    "theta",
+    "lambda",
+    "mu",
+    "pi",
+    "sigma",
+    "phi",
+    "omega",
+    "epsilon",
+    "zeta",
+    "eta",
+    "iota",
+    "kappa",
+    "nu",
+    "xi",
+    "omicron",
+    "rho",
+    "tau",
+    "upsilon",
+    "chi",
+    "psi",
+    "varepsilon",
+    "vartheta",
+    "varkappa",
+    "varpi",
+    "varrho",
+    "varsigma",
+    "varphi",
+];
+const CAPITALS: [&str; 24] = [
+    "Alpha", "Beta", "Gamma", "Delta", "Theta", "Lambda", "Mu", "Pi", "Sigma", "Phi", "Omega",
+    "Epsilon", "Zeta", "Eta", "Iota", "Kappa", "Nu", "Xi", "Omicron", "Rho", "Tau", "Upsilon",
+    "Chi", "Psi",
 ];
 
 pub(crate) fn greek(s: &str) -> Option<char> {
@@ -13,20 +51,59 @@ pub(crate) fn greek(s: &str) -> Option<char> {
         .iter()
         .position(|&n| n == s)
         .map(|i| GREEK[i])
+        .or_else(|| {
+            CAPITALS
+                .iter()
+                .position(|&n| n == s)
+                .and_then(|i| GREEK[i].to_uppercase().next())
+        })
 }
 
 pub(crate) fn greek_command(c: char) -> Option<&'static str> {
+    let i = greek_index(c)?;
+    if c.is_uppercase() {
+        CAPITALS.get(i).copied()
+    } else {
+        Some(GREEK_COMMANDS[i])
+    }
+}
+
+/// The ordinary spoken name, independent of case and typographic variants.
+pub(crate) fn letter_name(l: Locale, c: char) -> Option<&'static str> {
+    let c = match c {
+        'ϵ' | '϶' | 'έ' | 'Έ' => 'ε',
+        'ϑ' | 'ϴ' => 'θ',
+        'ϰ' => 'κ',
+        'ϖ' => 'π',
+        'ϱ' => 'ρ',
+        'ς' | 'ϲ' | 'Ϲ' => 'σ',
+        'ϕ' => 'φ',
+        'ϐ' => 'β',
+        'µ' => 'μ',
+        '∆' => 'δ',
+        'Ω' | 'ώ' | 'Ώ' => 'ω',
+        'ά' | 'Ά' => 'α',
+        'ή' | 'Ή' => 'η',
+        'ί' | 'ϊ' | 'ΐ' | 'Ί' | 'Ϊ' => 'ι',
+        'ό' | 'Ό' => 'ο',
+        'ύ' | 'ϋ' | 'ΰ' | 'Ύ' | 'Ϋ' => 'υ',
+        _ => c,
+    };
+    Some(l.pack().alphabet.greek[greek_index(c)?])
+}
+
+fn greek_index(c: char) -> Option<usize> {
+    let lower = c.to_lowercase().next()?;
     GREEK
         .iter()
-        .position(|&g| g == c)
-        .map(|i| GREEK_COMMANDS[i])
+        .position(|&g| g == lower && (g == c || g.to_uppercase().next() == Some(c)))
 }
 
 pub(crate) fn validate(s: &str) -> Res<()> {
     if s.chars().count() > limits::IDENTIFIER_CHARS {
         return Err(Fault::limit("identifier_chars"));
     }
-    if s.chars().count() == 1 && s.chars().next().is_some_and(|c| GREEK.contains(&c)) {
+    if s.chars().count() == 1 && s.chars().next().and_then(greek_index).is_some() {
         return Ok(());
     }
     if !s.starts_with(|c: char| c.is_ascii_alphabetic())
@@ -45,7 +122,7 @@ pub(crate) fn say(l: Locale, s: &str, literal: bool) -> Res<String> {
     let alphabet = &l.pack().alphabet;
     let mut result = Vec::new();
     for c in s.chars() {
-        if c.is_ascii_uppercase() {
+        if c.is_uppercase() {
             result.push(alphabet.capital);
         }
         let name = if c.is_ascii_alphabetic() {
@@ -55,10 +132,8 @@ pub(crate) fn say(l: Locale, s: &str, literal: bool) -> Res<String> {
         } else if c == '_' {
             alphabet.underscore
         } else {
-            let at = GREEK
-                .iter()
-                .position(|&d| d == c)
-                .ok_or_else(|| Fault::unsupported(crate::tr().unknown_symbol()))?;
+            let at =
+                greek_index(c).ok_or_else(|| Fault::unsupported(crate::tr().unknown_symbol()))?;
             alphabet.greek[at]
         };
         result.push(name);
@@ -97,10 +172,10 @@ pub(crate) fn read(l: Locale, s: &str, literal: bool) -> Res<String> {
             return Err(err());
         };
         if upper {
-            if !c.is_ascii_alphabetic() {
+            if !c.is_alphabetic() || greek_index(c).is_some_and(|i| i >= CAPITALS.len()) {
                 return Err(err());
             }
-            c = c.to_ascii_uppercase();
+            c = c.to_uppercase().next().ok_or_else(err)?;
             upper = false;
         }
         value.push(c);

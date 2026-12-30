@@ -50,6 +50,8 @@ pub(crate) struct Answer {
     pub text: String,
     pub ast: Option<Expr>,
     pub notation: Option<Notation>,
+    pub content_mathml: Option<String>,
+    pub evaluation: Option<Evaluation>,
     pub alternatives: Vec<Alternative>,
     pub rules: Vec<String>,
 }
@@ -89,9 +91,20 @@ pub(crate) struct Job {
     pub reverse: bool,
     pub ctx: Context,
     pub budget: Budget,
+    pub dictionaries: DictionarySet,
+    dictionary_used: std::cell::Cell<bool>,
 }
 
 impl Job {
+    pub fn dictionary_reading<'a>(&self, entry: &'a DictionaryEntry) -> &'a str {
+        self.dictionary_used.set(true);
+        entry.reading(self.lang)
+    }
+
+    pub fn used_custom_unit(&self) {
+        self.dictionary_used.set(true);
+    }
+
     pub fn opt(&self, key: &str) -> Option<&str> {
         self.ctx.get(key).map(|s| s.as_str())
     }
@@ -113,11 +126,12 @@ impl Job {
         if source.len() > limits::INPUT_BYTES {
             return Err(Fault::limit("input_bytes"));
         }
-        let xml = !self.reverse && self.syntax == Syntax::Mathml;
+        let xml = !self.reverse && self.syntax.xml();
         if self.kind == Kind::Expression
             && !self.reverse
             && !xml
             && source.len() > limits::FORMULA_BYTES
+            && !(self.syntax == Syntax::Latex && expression::has_declarations(source))
         {
             return Err(Fault::limit("formula_bytes"));
         }
@@ -134,17 +148,21 @@ impl Job {
         // checked lexical elements after the XML parser has separated them.
         let cleaned = if xml {
             self.budget.reserve(limits::XML_NODES as usize * 512)?;
-            source.trim().to_owned()
+            expression::named_references(source.trim())?.into_owned()
+        } else if matches!(self.kind, Kind::Text | Kind::Marking) {
+            source.to_owned()
+        } else if self.kind == Kind::Expression {
+            expression::normalize_math(source)
         } else {
             normalize_input(source)
         };
         let typed = self.kind != Kind::Expression
             && !self.reverse
             && (xml || (self.syntax == Syntax::Latex && cleaned.contains(['\\', '$', '{', '}'])));
-        let decoded = if typed {
+        let (decoded, content) = if typed {
             expression::typed::decode(self, &cleaned)?
         } else {
-            cleaned
+            (cleaned, None)
         };
         let form = self.form;
         if form.notation().is_some() && self.kind != Kind::Expression {
@@ -153,15 +171,35 @@ impl Job {
         let answer = (self.lang.pack().rules.convert)(self, &decoded);
         self.form = form;
         let mut a = answer?;
-        if typed {
-            a.rule(if xml { "math.mathml" } else { "math.latex" });
+        if self.dictionary_used.get() {
+            a.rule("dictionary.user");
         }
-        a.notation = expression::notation::for_answer(self.kind, &a)?;
-        if self.reverse || self.form == Form::Numeric {
+        if typed {
+            a.rule(match self.syntax {
+                _ if content.is_some() => "math.content_mathml",
+                Syntax::ContentMathml => "math.content_mathml",
+                Syntax::Mathml => "math.mathml",
+                _ => "math.latex",
+            });
+            if self.mode == Mode::Source {
+                a.content_mathml = content;
+            }
+            if self.syntax == Syntax::Latex
+                && (self.opt("macros").is_some() || expression::has_declarations(source))
+            {
+                a.rule("math.latex_macros")
+            }
+        }
+        let strict = self.opt("content_profile") == Some("strict");
+        a.notation = expression::notation::for_answer(self.kind, &a, strict)?;
+        if strict {
+            a.rule("math.strict_content_mathml");
+        }
+        if (self.reverse && self.form != Form::Evaluate) || self.form == Form::Numeric {
             a.text.clone_from(&a.value);
             a.alternatives.clear();
         }
-        let target = if self.reverse {
+        let target = if self.reverse && self.form != Form::Evaluate {
             Some(self.syntax)
         } else {
             self.form.notation()
@@ -170,6 +208,8 @@ impl Job {
             match syntax {
                 Syntax::Latex => a.text.clone_from(&notation.latex),
                 Syntax::Mathml => a.text.clone_from(&notation.mathml),
+                Syntax::ContentMathml => a.text.clone_from(&notation.content_mathml),
+                Syntax::Unicode => a.text.clone_from(&notation.unicode),
                 Syntax::Text => {}
             }
             if syntax != Syntax::Text {
@@ -186,20 +226,23 @@ impl Job {
 }
 
 pub(crate) fn normalize_input(source: &str) -> String {
-    source
-        .trim()
-        .chars()
-        .map(|c| match c {
-            '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
-            '−' | '－' => '-',
-            '＋' => '+',
-            '％' => '%',
-            '⁄' => '/',
-            '∶' => ':',
-            '　' => ' ',
-            _ => c,
-        })
-        .collect()
+    normalize_formula(source).replace('⁄', "/")
+}
+
+pub(crate) fn normalize_formula(source: &str) -> String {
+    source.trim().chars().map(normalize_char).collect()
+}
+
+pub(crate) fn normalize_char(c: char) -> char {
+    match c {
+        '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
+        '−' | '－' => '-',
+        '＋' => '+',
+        '％' => '%',
+        '∶' => ':',
+        '　' => ' ',
+        _ => expression::math_letter(c),
+    }
 }
 
 fn input_string(req: &Request) -> Result<String, Error> {
@@ -246,7 +289,7 @@ fn input_string(req: &Request) -> Result<String, Error> {
     })
 }
 
-pub(crate) fn convert(request: &Request) -> Result<Outcome, Error> {
+pub(crate) fn convert(request: &Request, defaults: &DictionarySet) -> Result<Outcome, Error> {
     let budget = Budget::new();
     if request.context.len() > limits::FIELDS {
         return Err(Error::limit("context_fields"));
@@ -254,7 +297,7 @@ pub(crate) fn convert(request: &Request) -> Result<Outcome, Error> {
     if request
         .context
         .iter()
-        .any(|(k, v)| k.len() > limits::FIELD_BYTES || v.len() > limits::FIELD_BYTES)
+        .any(|(k, v)| k.len() > limits::FIELD_BYTES || v.len() > limits::field_bytes(k))
     {
         return Err(Error::limit("context_bytes"));
     }
@@ -293,6 +336,12 @@ pub(crate) fn convert(request: &Request) -> Result<Outcome, Error> {
         }),
         reverse,
         ctx: request.context.clone(),
+        dictionaries: if request.dictionaries.is_empty() {
+            defaults.clone()
+        } else {
+            DictionarySet::compile(&request.dictionaries)?
+        },
+        dictionary_used: std::cell::Cell::new(false),
         budget,
     };
     if job.kind == Kind::Integer && matches!(job.form, Form::Ordinal | Form::Mixed) {
@@ -325,6 +374,7 @@ pub(crate) fn convert(request: &Request) -> Result<Outcome, Error> {
                 value: a.value,
                 ast: a.ast,
                 notation: a.notation,
+                evaluation: a.evaluation,
                 alternatives: a.alternatives,
                 applied_context: job.ctx,
                 rules,
@@ -349,6 +399,8 @@ pub(crate) fn shared_dispatch(job: &mut Job, source: &str) -> Res<Answer> {
     use Kind::*;
     match job.kind {
         Integer | Decimal | Ratio | Power | Scientific | Code => numeric::convert(job, source),
+        Text => text::convert(job, source),
+        Marking => marking::convert(job, source),
         Identifier => identifier::convert(job, source),
         Expression => expression::convert(job, source),
         _ => Err(Fault::unsupported(crate::tr().no_rule(job.lang, job.kind))),
@@ -372,6 +424,13 @@ pub fn forms(kind: Kind, lang: Locale, direction: Direction) -> Vec<Form> {
 
 pub(crate) fn standard_forms(kind: Kind, lang: Locale, direction: Direction) -> Vec<Form> {
     use Form::*;
+    if matches!(kind, Kind::Text | Kind::Marking) {
+        return match (kind, direction) {
+            (Kind::Text, Direction::Render) => vec![Words],
+            (Kind::Marking, Direction::Render) => vec![Words, Digits],
+            _ => Vec::new(),
+        };
+    }
     let mut out = vec![Words];
     match kind {
         Kind::Integer => {
@@ -382,14 +441,14 @@ pub(crate) fn standard_forms(kind: Kind, lang: Locale, direction: Direction) -> 
         }
         Kind::Decimal | Kind::Code => out.push(Digits),
         Kind::Ordinal => out.push(Mixed),
-        Kind::Expression if direction == Direction::Render => out.push(Evaluate),
+        Kind::Expression => out.push(Evaluate),
         _ => {}
     }
     if !matches!(kind, Kind::Identifier | Kind::Expression) && direction == Direction::Render {
         out.push(Numeric);
     }
     if kind.supports_notation() && direction == Direction::Render {
-        out.extend([Latex, Mathml]);
+        out.extend([Latex, Mathml, Unicode, ContentMathml]);
     }
     out
 }

@@ -6,7 +6,7 @@ use crate::{
 };
 
 pub(crate) mod decimal;
-mod fraction;
+pub(crate) mod fraction;
 mod rank;
 mod science;
 

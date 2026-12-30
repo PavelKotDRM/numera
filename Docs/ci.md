@@ -8,7 +8,7 @@ The files under `.github` are ready for a future push. This delivery is local. N
 
 | Stage | Where it runs | Checks |
 | --- | --- | --- |
-| Quality | `ubuntu-latest` | Formatting, library tests, CLI/HTTP/GUI in isolation, Clippy with and without default features, documentation with warnings as errors, `cargo audit --deny warnings` |
+| Quality | `ubuntu-latest` | Formatting, library tests, reproducible offline formula and unit pages, CLI/HTTP/GUI in isolation, Clippy with and without default features, documentation with warnings as errors, `cargo audit --deny warnings` |
 | Build | `ubuntu-latest`, `windows-latest`, `macos-latest` | Update stable Rust, fetch locked dependencies, run native release tests, build all binaries, validate both JSON schemas and responses, create packages and upload artifacts |
 | Verify | A new hosted VM on each matching OS | Check the downloaded archives and hashes, compare schemas and catalog with the binary, run every JSON Lines example, compare CLI and HTTP results and inspect the packaged Linux GUI over AT-SPI |
 | Source verification | Linux verification job | Extract the source archive in the runner's temporary directory and run the standalone library tests there |
@@ -16,7 +16,7 @@ The files under `.github` are ready for a future push. This delivery is local. N
 
 The workflows use a read-only repository token for CI and disable persisted checkout credentials. The program checks use a loopback address and a temporary port. The GUI is built and its widgets are exercised with synthetic egui frames, so CI can run without an interactive desktop. A native interactive window still warrants a manual check for each OS. Build artifacts are retained for 14 days.
 
-The Linux verifier checks the dependency index for AccessKit, AT-SPI and zbus 6 or later. It rejects the three [retired crates](acceptance.md#dependency-health-and-resource-limits). After checking file hashes, it starts the packaged GUI in Xvfb with a private D-Bus session and a temporary home. The [accessibility check](../scripts/check_atspi.py) reads the [AT-SPI cache](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Cache.html) until Numera, LaTeX and MathML appear. A missing tree, early exit or timeout fails the job.
+The Linux verifier checks the dependency index for AccessKit, AT-SPI and zbus 6 or later. It rejects the three [retired crates](acceptance.md#dependency-health-and-resource-limits). After checking file hashes, it starts the packaged GUI in Xvfb with a private D-Bus session and a temporary home. The [accessibility check](../scripts/check_atspi.py) reads the [AT-SPI cache](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Cache.html) until Numera, all seven task buttons, My dictionaries and JSON appear. A missing tree, early exit or timeout fails the job.
 
 Once the workflows have been pushed and Actions is enabled, inspect **Actions → Build and verify**. The build summary includes OS, architecture, hosted image identifiers, tool versions and archive hashes. Use **Verified builds** as the required status check in the default branch ruleset after the first successful run. This repository setting is separate from the workflow files.
 
@@ -54,11 +54,25 @@ Use `--native` only on trusted files. Omit both execution flags to verify hashes
 
 ```sh
 # Linux x64
-python scripts/verify_package.py --native --atspi target/Numera-0.2.0-linux-x64.tar.gz target/Numera-0.2.0-source.zip
+python scripts/verify_package.py --native --atspi target/Numera-0.6.0-linux-x64.tar.gz target/Numera-0.6.0-source.zip
 # Windows x64
-python scripts/verify_package.py --native target/Numera-0.2.0-windows-x64.zip
+python scripts/verify_package.py --native target/Numera-0.6.0-windows-x64.zip
 # Apple Silicon
-python scripts/verify_package.py --native target/Numera-0.2.0-macos-arm64.tar.gz
+python scripts/verify_package.py --native target/Numera-0.6.0-macos-arm64.tar.gz
 ```
 
 Use `actionlint .github/workflows/ci.yml .github/workflows/release.yml` to check workflow syntax locally. [The Dependabot schema](https://www.schemastore.org/dependabot-2.0.json) can validate the parsed YAML. These checks do not establish that a hosted run occurred.
+
+### Offline guides
+
+Regenerate the guides after changing examples, names, aliases, reading rules or the package version. Run `cargo run --locked --no-default-features --example gallery` and `cargo run --locked --no-default-features --example units`. Add `-- --check` to compare without writing. [Documentation tests](../tests/docs.rs) compare unit names, example readings, spellings and OKEI assignments with the installed catalog in all three languages. The release verifier also checks the packaged lookup endpoint against the CLI.
+
+### Independent MathML checks
+
+The [PowerShell 7 validator](../scripts/validate_mathml.ps1) reads all five XSD files in the [W3C MathML 3 directory](https://www.w3.org/Math/XMLSchema/mathml3/) from a local folder. It disables external resolution, validates the displayed formulas in the offline gallery and checks Presentation and Content output for both profiles. The Rust [strict tests](../tests/strict_export.rs) also check the restricted vocabulary and round trips. The W3C files are not redistributed with Numera.
+
+```powershell
+python scripts/generate_entities.py --check
+cargo run --locked --no-default-features --example gallery -- --check
+./scripts/validate_mathml.ps1 -SchemaDirectory ./target/w3c -Cli ./target/release/numera.exe
+```

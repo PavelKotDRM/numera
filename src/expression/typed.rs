@@ -82,9 +82,17 @@ fn extract(kind: Kind, tokens: &[Token]) -> Option<String> {
     }
 }
 
-pub(crate) fn decode(job: &Job, source: &str) -> Res<String> {
+pub(crate) fn decode(job: &mut Job, source: &str) -> Res<(String, Option<String>)> {
+    if job.syntax.xml()
+        && let Some((tree, xml)) = mathml::decode(job, source)?
+    {
+        return super::mathml::content::as_typed(job.kind, &tree)
+            .map(|value| (value, Some(xml)))
+            .ok_or_else(|| Fault::format(crate::tr().typed_notation(job.syntax, job.kind)));
+    }
     let stream = lex::tokens(job, source)?;
     let tokens = stream.strip_suffix(&[Token::End]).unwrap_or(&stream);
     extract(job.kind, tokens)
+        .map(|value| (value, None))
         .ok_or_else(|| Fault::format(crate::tr().typed_notation(job.syntax, job.kind)))
 }

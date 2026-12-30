@@ -1,11 +1,11 @@
-kind	value	latex	mathml	sources
-integer	-007	-007	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mo>−</mo><mn>007</mn></mrow></math>	M3 M4
-decimal	12.50	12.50	<math xmlns="http://www.w3.org/1998/Math/MathML"><mn>12.50</mn></math>	M3 M4
-fraction	-3/4	-\frac{3}{4}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mo>−</mo><mfrac><mn>3</mn><mn>4</mn></mfrac></mrow></math>	M3 M4
-mixed_fraction	2 1/3	2\,\frac{1}{3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>2</mn><mfrac><mn>1</mn><mn>3</mn></mfrac></mrow></math>	M3 M4
-percent	5%	5\%	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>5</mn><mo>%</mo></mrow></math>	M3 M4
-ratio	2:3	2:3	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>2</mn><mo>:</mo><mn>3</mn></mrow></math>	M3 M4
-power	10^-3	10^{-3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math>	M3 M4
-scientific	1.20e3	1.20\times 10^{3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>1.20</mn><mo>×</mo><msup><mn>10</mn><mn>3</mn></msup></mrow></math>	M3 M4
-identifier	a_2	\mathrm{a\_2}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>a_2</mi></math>	M3 M4
-expression	((x^2+1)/(2))	\frac{x^{2}+1}{2}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac></math>	M3 M4
+kind	value	latex	mathml	unicode	content_mathml	sources
+integer	-007	-007	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mo>−</mo><mn>007</mn></mrow></math>	−007	<math xmlns="http://www.w3.org/1998/Math/MathML"><cn type="integer">-007</cn></math>	M3 M4
+decimal	12.50	12.50	<math xmlns="http://www.w3.org/1998/Math/MathML"><mn>12.50</mn></math>	12.50	<math xmlns="http://www.w3.org/1998/Math/MathML"><cn type="real">12.50</cn></math>	M3 M4
+fraction	-3/4	-\frac{3}{4}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mo>−</mo><mfrac><mn>3</mn><mn>4</mn></mfrac></mrow></math>	−3⁄4	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><minus/><apply><divide/><cn type="integer">3</cn><cn type="integer">4</cn></apply></apply></math>	M3 M4
+mixed_fraction	2 1/3	2\,\frac{1}{3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>2</mn><mfrac><mn>1</mn><mn>3</mn></mfrac></mrow></math>	2 1⁄3	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><plus/><cn type="integer">2</cn><apply><divide/><cn type="integer">1</cn><cn type="integer">3</cn></apply></apply></math>	M3 M4
+percent	5%	5\%	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>5</mn><mo>%</mo></mrow></math>	5%	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><csymbol cd="numera">percent</csymbol><cn type="integer">5</cn></apply></math>	M3 M4
+ratio	2:3	2:3	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>2</mn><mo>:</mo><mn>3</mn></mrow></math>	2∶3	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><csymbol cd="numera">ratio</csymbol><cn type="integer">2</cn><cn type="integer">3</cn></apply></math>	M3 M4
+power	10^-3	10^{-3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mn>10</mn><mrow><mo>−</mo><mn>3</mn></mrow></msup></math>	10⁻³	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><power/><cn type="integer">10</cn><cn type="integer">-3</cn></apply></math>	M3 M4
+scientific	1.20e3	1.20\times 10^{3}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mrow><mn>1.20</mn><mo>×</mo><msup><mn>10</mn><mn>3</mn></msup></mrow></math>	1.20×10³	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><times/><cn type="real">1.20</cn><apply><power/><cn type="integer">10</cn><cn type="integer">3</cn></apply></apply></math>	M3 M4
+identifier	a_2	\mathrm{a\_2}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mi>a_2</mi></math>	a_2	<math xmlns="http://www.w3.org/1998/Math/MathML"><ci>a_2</ci></math>	M3 M4
+expression	((x^2+1)/(2))	\frac{x^{2}+1}{2}	<math xmlns="http://www.w3.org/1998/Math/MathML"><mfrac><mrow><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn></mrow><mn>2</mn></mfrac></math>	(x²+1)⁄(2)	<math xmlns="http://www.w3.org/1998/Math/MathML"><apply><divide/><apply><plus/><apply><power/><ci>x</ci><cn type="integer">2</cn></apply><cn type="integer">1</cn></apply><cn type="integer">2</cn></apply></math>	M3 M4

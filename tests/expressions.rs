@@ -33,6 +33,9 @@ fn evaluation() {
             ("2-3-4", "-5"),
             ("4/2/2", "1"),
             ("0.1+0.2", "3/10"),
+            ("2^-2", "1/4"),
+            ("sqrt(4)", "2"),
+            ("1=1", "true"),
             ("-(-1.25)", "5/4"),
             (r"\frac{1+2}{3^2}", "1/3"),
             (r"\left(1+2\right)^{2}", "9"),
@@ -47,10 +50,9 @@ fn evaluation() {
             ("1/(1-1)", ErrorCode::Undefined),
             ("0^0", ErrorCode::Undefined),
             ("2^33", ErrorCode::LimitExceeded),
-            ("2^-2", ErrorCode::Unsupported),
-            ("sqrt(4)", ErrorCode::Unsupported),
+            ("0^-2", ErrorCode::Undefined),
+            ("sqrt(-4)", ErrorCode::Undefined),
             ("sin(x)", ErrorCode::Unsupported),
-            ("1=1", ErrorCode::Unsupported),
         ] {
             let mut q = formula(s, l);
             q.form = Form::Evaluate;
@@ -148,17 +150,17 @@ fn unknown_grammar() {
         "2⁺⁻³",
         "2²^3",
         "x⁻",
-        "x²y",
+        "x²^y",
         r"\begin{proof}2\end{proof}",
-        "2x",
-        "x(3)",
+        "2 3",
+        "x()",
         "1+(2",
         "(1+2))",
         "1.2.3",
-        "7<8<9",
+        "7<8<",
         "2..3",
-        "-",
-        "sin",
+        "2-",
+        "sin()",
         "y ++",
         "sqrt()",
         "💥",
@@ -167,7 +169,7 @@ fn unknown_grammar() {
     }
     let mut q = formula("one plus two plus three", Locale::En);
     q.direction = Direction::Parse;
-    assert_eq!(convert(&q).unwrap_err().code, ErrorCode::Unsupported);
+    assert_eq!(run(&q).value, "1+2+3");
     q.input = "one plus two".into();
     q.context.insert("pronunciation".into(), "literal".into());
     let e = convert(&q).unwrap_err();

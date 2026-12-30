@@ -3,8 +3,8 @@ use super::*;
 struct Currency {
     code: &'static str,
     symbol: char,
-    major: Name,
-    minor: Name,
+    major: Name<'static>,
+    minor: Name<'static>,
 }
 
 const CURRENCIES: [Currency; 4] = [

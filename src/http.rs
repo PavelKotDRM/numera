@@ -2,7 +2,7 @@
 use crate::{Error, ErrorCode, Outcome, RULES_VERSION, Response, UiLanguage, limits};
 use axum::{
     Json, Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     extract::{Request, State},
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
@@ -131,7 +131,7 @@ async fn guard(State(gate): State<Arc<Gate>>, req: Request, next: Next) -> HttpR
     res
 }
 
-async fn convert(req: Request<Body>) -> HttpResponse {
+async fn json_body(req: Request<Body>) -> Result<Bytes, HttpResponse> {
     let lang = language(&req);
     let json = req
         .headers()
@@ -140,13 +140,65 @@ async fn convert(req: Request<Body>) -> HttpResponse {
         .and_then(|s| s.split(';').next())
         .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
     if !json {
-        return failure(
+        return Err(failure(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             Error::new(ErrorCode::InvalidFormat, lang.json_required()),
+        ));
+    }
+    to_bytes(req.into_body(), limits::REQUEST_BYTES)
+        .await
+        .map_err(|_| limited(lang, StatusCode::PAYLOAD_TOO_LARGE, "request_bytes"))
+}
+
+async fn unit_lookup(req: Request<Body>) -> HttpResponse {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Lookup {
+        locale: crate::Locale,
+        #[serde(default)]
+        query: String,
+        #[serde(default)]
+        offset: usize,
+    }
+    let lang = language(&req);
+    let bytes = match json_body(req).await {
+        Ok(bytes) => bytes,
+        Err(reply) => return reply,
+    };
+    if bytes.iter().find(|c| !c.is_ascii_whitespace()) != Some(&b'{') {
+        return failure(
+            StatusCode::BAD_REQUEST,
+            Error::new(ErrorCode::InvalidFormat, lang.json_object_required()),
         );
     }
-    let Ok(bytes) = to_bytes(req.into_body(), limits::REQUEST_BYTES).await else {
-        return limited(lang, StatusCode::PAYLOAD_TOO_LARGE, "request_bytes");
+    let lookup = match serde_json::from_slice::<Lookup>(&bytes) {
+        Ok(request) => request,
+        Err(e) => {
+            return failure(
+                StatusCode::BAD_REQUEST,
+                lang.with_current(|| crate::api::json_error(&e)),
+            );
+        }
+    };
+    match tokio::task::spawn_blocking(move || {
+        lang.with_current(|| crate::unit_page(lookup.locale, &lookup.query, lookup.offset))
+    })
+    .await
+    {
+        Ok(Ok(page)) => Json(page).into_response(),
+        Ok(Err(e)) => failure(StatusCode::PAYLOAD_TOO_LARGE, e),
+        Err(_) => failure(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Error::new(ErrorCode::Internal, lang.interrupted()),
+        ),
+    }
+}
+
+async fn convert(req: Request<Body>) -> HttpResponse {
+    let lang = language(&req);
+    let bytes = match json_body(req).await {
+        Ok(bytes) => bytes,
+        Err(reply) => return reply,
     };
     let Ok(reply) =
         tokio::task::spawn_blocking(move || lang.with_current(|| crate::convert_json(&bytes)))
@@ -204,6 +256,7 @@ pub fn router(bind: SocketAddr, token: Option<String>) -> Result<Router, Error> 
             }),
         )
         .route("/v1/convert", post(convert))
+        .route("/v1/units", post(unit_lookup))
         .route("/v1/schema", get(|| async { Json(crate::schemas()) }))
         .route(
             "/v1/catalog",

@@ -21,7 +21,9 @@ class VerifyArchive(unittest.TestCase):
         self.tar = Path(directory.name) / f"{stem}-linux-x64.tar.gz"
         self.files = {name: b"content" for name in (
             "README.md", "LICENSE", "CHANGELOG.md", "Docs/api-v1.md", "Docs/ci.md",
-            "Docs/languages.md", "Docs/notation-v1.md", "examples/queries.jsonl",
+            "Docs/languages.md", "Docs/notation-v1.md", "Docs/examples.html",
+            "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md",
+                 "examples/queries.jsonl", "examples/dictionaries.json",
             "numera.exe", "numera-http.exe", "numera-gui.exe", "THIRD-PARTY-NOTICES.txt",
         )}
 

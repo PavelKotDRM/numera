@@ -46,7 +46,7 @@ fn golden_catalog_both_directions() {
     let baseline = verified
         .iter()
         .filter(|(l, ..)| matches!(l, Locale::Ru | Locale::En | Locale::Zh));
-    assert_eq!(baseline.count(), 239);
+    assert_eq!(baseline.count(), 311);
 }
 
 #[test]
@@ -70,6 +70,24 @@ fn forms_outside_catalog_are_rejected() {
             }
         }
     }
+}
+
+#[test]
+fn sections_have_unique_kinds_and_match_the_public_catalog() {
+    let listing = catalog();
+    let sections = listing["sections"].as_array().unwrap();
+    assert_eq!(sections.len(), Section::ALL.len());
+    let mut seen = std::collections::BTreeSet::new();
+    for (&s, item) in Section::ALL.iter().zip(sections) {
+        assert_eq!(item["section"], s.as_str());
+        assert_eq!(item["kinds"], serde_json::json!(s.kinds()));
+        assert!(!s.kinds().is_empty());
+        for &k in s.kinds() {
+            assert!(seen.insert(k));
+            assert_eq!(s, k.section());
+        }
+    }
+    assert_eq!(seen, Kind::ALL.iter().copied().collect());
 }
 
 #[test]

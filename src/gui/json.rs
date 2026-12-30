@@ -110,9 +110,7 @@ impl Desktop {
                                         lang.window_name().to_owned(),
                                     ));
                                 }
-                                self.request = q;
-                                self.settings = false;
-                                self.refresh();
+                                self.open_request(q);
                                 applied = true;
                                 ctx.request_repaint();
                             }

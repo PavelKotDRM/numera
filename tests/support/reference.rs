@@ -52,7 +52,7 @@ pub fn cases() -> Vec<(Request, &'static str, &'static str)> {
             if forms(kind, locale, Direction::Render).contains(&form) {
                 cases.push((r.clone(), text, c[3]));
             }
-            if forms(kind, locale, Direction::Parse).contains(&form) {
+            if form != Form::Evaluate && forms(kind, locale, Direction::Parse).contains(&form) {
                 let mut reverse = r.clone();
                 reverse.direction = Direction::Parse;
                 reverse.input = text.into();
@@ -67,13 +67,32 @@ pub fn cases() -> Vec<(Request, &'static str, &'static str)> {
             }
         }
     }
+    let mut spoken = include_str!("../fixtures/spoken_eval.tsv").lines();
+    let header = spoken.next().unwrap().split('\t').collect::<Vec<_>>();
+    for row in spoken {
+        let c = row.split('\t').collect::<Vec<_>>();
+        assert_eq!(header.len(), c.len());
+        validate_references(c.last().unwrap());
+        for i in 1..header.len() - 1 {
+            let mut req = Request::new(c[i], header[i].parse().unwrap(), Kind::Expression);
+            req.direction = Direction::Parse;
+            req.form = Form::Evaluate;
+            cases.push((req, c[0], c[0]));
+        }
+    }
     for row in include_str!("../fixtures/notation.tsv").lines().skip(1) {
         let c = row.split('\t').collect::<Vec<_>>();
-        assert_eq!(c.len(), 5);
-        validate_references(c[4]);
+        assert_eq!(c.len(), 7);
+        validate_references(c[6]);
         let kind = c[0].parse().unwrap();
         for &locale in Locale::ALL {
-            for (form, input, expected) in [(Form::Latex, c[3], c[2]), (Form::Mathml, c[2], c[3])] {
+            for (form, input, expected) in [
+                (Form::Latex, c[3], c[2]),
+                (Form::Mathml, c[2], c[3]),
+                (Form::Unicode, c[2], c[4]),
+                (Form::ContentMathml, c[2], c[5]),
+                (Form::Latex, c[5], c[2]),
+            ] {
                 if forms(kind, locale, Direction::Render).contains(&form) {
                     let mut req = Request::new(input, locale, kind);
                     req.form = form;

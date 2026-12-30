@@ -11,6 +11,7 @@ mod agreement;
 mod api;
 mod calendar;
 mod context;
+mod dictionary;
 mod engine;
 mod expression;
 #[cfg(feature = "gui")]
@@ -21,10 +22,12 @@ mod i18n;
 mod identifier;
 mod languages;
 pub mod limits;
+mod marking;
 mod measure;
 mod number;
 mod numeric;
 mod schema;
+mod text;
 mod words;
 
 // Exercise the Rust examples shipped with both the source and binary archives.
@@ -35,20 +38,22 @@ pub struct UserGuide;
 
 pub use api::*;
 pub use context::context_fields;
+pub use dictionary::{
+    DictionaryEntry, DictionarySet, EntryKind, UnitForms, UnitGender, UserDictionary,
+    parse_dictionaries, read_dictionaries,
+};
 pub use engine::forms;
-pub use expression::Expr;
+pub use expression::{CollectionKind, Expr, MatrixStyle};
 pub use i18n::{UiLanguage, tr};
 use languages::Family;
 pub use languages::Locale;
+pub use measure::{UnitInfo, search_units, unit_page, units};
 
-pub const RULES_VERSION: &str = "1.1.0";
+pub const RULES_VERSION: &str = "1.5.0";
 
 /// Run either direction through the common request contract.
 pub fn convert(request: &Request) -> Result<Outcome, Error> {
-    request
-        .ui_language
-        .unwrap_or_else(tr)
-        .with_current(|| engine::convert(request))
+    DictionarySet::default().convert(request)
 }
 
 pub fn render(
@@ -163,6 +168,10 @@ pub fn catalog() -> serde_json::Value {
             })
         })
         .collect();
-    serde_json::json!({"rules_version":RULES_VERSION,"languages":languages,"ui_languages":interfaces,
+    let sections: Vec<_> = Section::ALL
+        .iter()
+        .map(|section| serde_json::json!({"section":section, "kinds":section.kinds()}))
+        .collect();
+    serde_json::json!({"rules_version":RULES_VERSION,"languages":languages,"ui_languages":interfaces, "sections":sections,
         "entries":entries,"limits":limits::catalog()})
 }

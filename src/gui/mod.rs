@@ -1,20 +1,26 @@
 //! Standalone desktop frontend. A request changes only through visible controls.
 use crate::{
     Context as Fields, Direction, Error, Form, Input, Kind, Locale, Mode, Outcome, RULES_VERSION,
-    Request, Syntax, UiLanguage, context_fields, convert, forms, limits,
+    Request, Section, Syntax, UiLanguage, context_fields, convert, forms, limits,
 };
 use eframe::egui::{self, *};
 use theme::*;
 
+mod dictionaries;
 mod editor;
+mod examples;
+mod gallery;
 mod icon;
 mod json;
 mod labels;
+mod navigation;
 mod output;
 mod preview;
+mod samples;
 #[cfg(test)]
 mod tests;
 mod theme;
+mod units;
 
 pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
@@ -42,6 +48,7 @@ pub fn run() -> eframe::Result {
                 .unwrap_or_default();
             let mut app = Desktop {
                 preference,
+                library: language.with_current(dictionaries::Editor::local),
                 ..Desktop::default()
             };
             app.set_ui_language(language);
@@ -56,11 +63,17 @@ pub struct Desktop {
     pub request: Request,
     pub result: Result<Outcome, Error>,
     previous: Request,
+    navigation: navigation::Navigation,
     other_direction: Option<Request>,
     spellings: std::collections::BTreeMap<Syntax, String>,
     draft: Option<json::Draft>,
     copied: Option<f64>,
     copied_syntax: Option<Syntax>,
+    show_answer: bool,
+    gallery_open: bool,
+    gallery_group: usize,
+    dictionary: units::Dictionary,
+    library: dictionaries::Editor,
     help: bool,
     details: bool,
     settings: bool,
@@ -71,9 +84,9 @@ pub struct Desktop {
 impl Default for Desktop {
     fn default() -> Self {
         Self::new(Request::new(
-            labels::example(Kind::Expression, Locale::Ru, Direction::Render),
+            labels::example(Kind::Text, Locale::Ru, Direction::Render),
             Locale::Ru,
-            Kind::Expression,
+            Kind::Text,
         ))
     }
 }
@@ -83,12 +96,18 @@ impl Desktop {
         Self {
             result: convert(&request),
             previous: request.clone(),
+            navigation: navigation::Navigation::default(),
             other_direction: None,
             spellings: Default::default(),
             draft: None,
             request,
             copied: None,
             copied_syntax: None,
+            show_answer: false,
+            gallery_open: false,
+            gallery_group: 0,
+            dictionary: units::Dictionary::default(),
+            library: dictionaries::Editor::default(),
             help: false,
             details: false,
             settings: false,
@@ -100,9 +119,22 @@ impl Desktop {
     pub fn refresh(&mut self) {
         if self.previous != self.request {
             self.other_direction = None;
-            self.spellings.clear();
+            if self.previous.input != self.request.input
+                || self.previous.kind != self.request.kind
+                || self.previous.direction != self.request.direction
+                || self.previous.syntax != self.request.syntax
+                || self.previous.context.get("macros") != self.request.context.get("macros")
+                || (self.request.kind != Kind::Expression
+                    && self.previous.locale != self.request.locale)
+            {
+                self.spellings.clear();
+            } else if self.previous.context.get("content_profile")
+                != self.request.context.get("content_profile")
+            {
+                self.spellings.remove(&Syntax::ContentMathml);
+            }
             self.pending.clear();
-            self.result = convert(&self.request);
+            self.result = self.library.active().convert(&self.request);
             self.previous = self.request.clone();
             self.copied = None;
             self.copied_syntax = None;
@@ -115,18 +147,46 @@ impl Desktop {
         if let Some(q) = &mut self.other_direction {
             q.ui_language = Some(language);
         }
-        self.result = convert(&self.request);
+        self.result = self.library.active().convert(&self.request);
     }
 
     fn sample(&mut self, kind: Kind) {
-        let dir = self.request.direction;
-        let l = self.request.locale;
-        let ui_language = self.request.ui_language;
-        self.request = Request::new(labels::example(kind, l, dir), l, kind);
-        self.request.ui_language = ui_language;
-        self.request.direction = dir;
-        self.settings = false;
-        self.refresh();
+        self.open_request(self.example_request(kind));
+    }
+
+    fn formula_sample(&mut self, source: &str, bindings: &str) {
+        let current = &self.request;
+        let mut sample = Request::new(source, current.locale, Kind::Expression);
+        sample.ui_language = current.ui_language;
+        sample.mode = current.mode;
+        sample.syntax = Some(if source.starts_with('<') {
+            Syntax::ContentMathml
+        } else if source.starts_with('\\') {
+            Syntax::Latex
+        } else {
+            Syntax::Unicode
+        });
+        let syntax = Self::active_syntax(current);
+        let direction = current.direction;
+        let form = if !bindings.is_empty() || current.form == Form::Evaluate {
+            Form::Evaluate
+        } else if forms(Kind::Expression, current.locale, direction).contains(&current.form) {
+            current.form
+        } else {
+            Form::Words
+        };
+        sample.form = form;
+        if let Some(profile) = current.context.get("content_profile") {
+            sample
+                .context
+                .insert("content_profile".into(), profile.clone());
+        }
+        if !bindings.is_empty() {
+            sample.context.insert("bindings".into(), bindings.into());
+        }
+        self.open_request(sample);
+        self.switch_syntax(syntax);
+        self.change_direction(direction);
     }
 
     fn active_syntax(q: &Request) -> Syntax {
@@ -158,13 +218,16 @@ impl Desktop {
         let replacement = spellings.get(&syntax).cloned().or_else(|| {
             let mut query = self.request.clone();
             query.mode = Mode::Source;
-            query.form = if syntax == Syntax::Mathml {
-                Form::Mathml
-            } else {
-                Form::Latex
+            query.form = match syntax {
+                Syntax::Mathml => Form::Mathml,
+                Syntax::ContentMathml => Form::ContentMathml,
+                Syntax::Unicode => Form::Unicode,
+                _ => Form::Latex,
             };
-            query.context.clear();
-            let Outcome::Complete(a) = convert(&query).ok()? else {
+            query
+                .context
+                .retain(|key, _| matches!(key.as_str(), "macros" | "content_profile"));
+            let Outcome::Complete(a) = self.library.active().convert(&query).ok()? else {
                 return None;
             };
             Some(if syntax == Syntax::Text {
@@ -199,23 +262,32 @@ impl Desktop {
         let old_direction = q.direction;
         let compatible = forms(q.kind, q.locale, direction).contains(&q.form);
         if forms(q.kind, q.locale, direction).is_empty() {
-            if let Some(&next) = Kind::ALL
-                .iter()
-                .find(|&&k| !forms(k, q.locale, direction).is_empty())
-            {
-                self.request =
-                    Request::new(labels::example(next, q.locale, direction), q.locale, next);
-                self.request.direction = direction;
-                self.request.ui_language = original.ui_language;
-                self.refresh();
-                self.other_direction = Some(original);
-            }
             return;
         }
-        if compatible && let Ok(Outcome::Complete(result)) = &self.result {
+        if q.form == Form::Evaluate && compatible {
+            // Use the source expression in both directions. The displayed
+            // answer may be approximate, or a symbolic expression in its own right.
+            if let Ok(Outcome::Complete(reading)) = self.library.active().convert(&Request {
+                form: Form::Words,
+                context: q
+                    .context
+                    .iter()
+                    .filter(|(k, _)| matches!(k.as_str(), "macros" | "content_profile"))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+                ..q.clone()
+            }) {
+                q.input = reading.text.into();
+            }
+        } else if compatible && let Ok(Outcome::Complete(result)) = &self.result {
             q.input = result.text.clone().into();
+            // The engine has already resolved the intended unit. Keep that
+            // boundary for ambiguous Chinese readings and composed units.
+            if q.kind == Kind::Unit && direction == Direction::Parse {
+                q.context = result.applied_context.clone();
+            }
         } else if q.form.notation().is_some()
-            && let Ok(Outcome::Complete(result)) = convert(&Request {
+            && let Ok(Outcome::Complete(result)) = self.library.active().convert(&Request {
                 form: Form::Words,
                 ..q.clone()
             })
@@ -235,7 +307,9 @@ impl Desktop {
         q.direction = direction;
         if !compatible {
             q.form = Form::Words;
-            q.context.clear();
+            q.context.retain(|key, _| {
+                matches!(key.as_str(), "macros" | "content_profile") && q.kind.supports_notation()
+            });
         }
         self.refresh();
         self.other_direction = Some(original);
@@ -318,20 +392,116 @@ impl Desktop {
         });
     }
 
+    fn change_locale(&mut self, locale: Locale) {
+        if self.request.locale == locale {
+            return;
+        }
+        self.refresh();
+        let q = &mut self.request;
+        let old_kind = q.kind;
+        let old_example = labels::example(old_kind, q.locale, q.direction);
+        if forms(q.kind, locale, q.direction).is_empty()
+            && let Some(&next) = Kind::ALL
+                .iter()
+                .find(|&&kind| !forms(kind, locale, q.direction).is_empty())
+        {
+            q.kind = next;
+            q.syntax = None;
+        }
+        q.locale = locale;
+        if !forms(q.kind, locale, q.direction).contains(&q.form) {
+            q.form = Form::Words;
+        }
+        if matches!(
+            old_kind,
+            Kind::Expression | Kind::Unit | Kind::Code | Kind::Text | Kind::Marking
+        ) && q.kind == old_kind
+        {
+            let fields = context_fields(q.kind, locale, q.form);
+            q.context
+                .retain(|key, _| fields.iter().any(|f| f.field == *key));
+            // Only translate readings generated by the direction toggle.
+            // Editing a reading discards the paired request in refresh().
+            if q.direction == Direction::Parse
+                && let Some(mut source) = self.other_direction.take()
+                && source.kind == q.kind
+                && source.direction == Direction::Render
+            {
+                source.locale = locale;
+                let mut reading = source.clone();
+                reading.form = Form::Words;
+                reading.context.retain(|key, _| {
+                    matches!(
+                        key.as_str(),
+                        "pronunciation" | "macros" | "content_profile" | "unit" | "purpose"
+                    )
+                });
+                if let Ok(Outcome::Complete(output)) = self.library.active().convert(&reading) {
+                    q.input = output.text.into();
+                    self.refresh();
+                    self.other_direction = Some(source);
+                    return;
+                }
+            }
+        } else {
+            q.context.clear();
+            self.settings = false;
+        }
+        if let Input::Text(s) = &mut q.input
+            && !matches!(q.kind, Kind::Text | Kind::Marking)
+            && s == old_example
+        {
+            *s = labels::example(q.kind, locale, q.direction).into();
+        }
+        self.refresh();
+    }
+
+    fn unit_tools(&mut self, ui: &mut Ui) {
+        let p = colors(ui);
+        if ui
+            .add(
+                Button::new(bold(crate::tr().unit_dictionary(), 15., p.accent))
+                    .corner_radius(10)
+                    .stroke(Stroke::new(1., p.line))
+                    .min_size(vec2(120., 34.))
+                    .fill(p.panel),
+            )
+            .on_hover_cursor(CursorIcon::PointingHand)
+            .clicked()
+        {
+            self.dictionary.open();
+        }
+        self.dictionary_button(ui);
+    }
+
     fn switches(&mut self, ui: &mut Ui) {
         let narrow = ui.available_width() < 680.;
+        let units = self.request.kind.section() == Section::Measurements;
+        let inline = ui.available_width() >= 1000.;
         let mut dir = self.request.direction;
         let mut l = self.request.locale;
         let mut line = |ui: &mut Ui| {
-            segment(
-                ui,
-                &mut dir,
-                &[
-                    (Direction::Render, crate::tr().to_words()),
-                    (Direction::Parse, crate::tr().from_words()),
-                ],
-                108.,
-            );
+            if forms(self.request.kind, self.request.locale, Direction::Parse).is_empty()
+                && dir == Direction::Render
+            {
+                if matches!(self.request.kind, Kind::Text | Kind::Marking) {
+                    self.dictionary_button(ui);
+                }
+            } else {
+                segment(
+                    ui,
+                    &mut dir,
+                    &[
+                        (Direction::Render, crate::tr().to_words()),
+                        (Direction::Parse, crate::tr().from_words()),
+                    ],
+                    108.,
+                );
+            }
+            if units && inline {
+                ui.add_space(12.);
+                self.unit_tools(ui);
+            }
             let mut languages = |ui: &mut Ui| {
                 let choices: Vec<_> = Locale::ALL
                     .iter()
@@ -364,98 +534,18 @@ impl Desktop {
         } else {
             ui.horizontal(|ui| line(ui));
         }
-        if l != self.request.locale {
-            let old = self.request.locale;
-            let k = self.request.kind;
-            if forms(k, l, dir).is_empty()
-                && let Some(&next) = Kind::ALL
-                    .iter()
-                    .find(|&&kind| !forms(kind, l, dir).is_empty())
-            {
-                self.request.kind = next;
-                self.request.syntax = None;
-            }
-            let example = labels::example(k, old, dir);
-            self.request.locale = l;
-            if let Input::Text(s) = &mut self.request.input
-                && s == example
-            {
-                *s = labels::example(self.request.kind, l, dir).into();
-            }
-            if !forms(self.request.kind, l, dir).contains(&self.request.form) {
-                self.request.form = Form::Words;
-            }
-            self.request.context.clear();
-            self.settings = false;
+        if units && !inline {
+            ui.horizontal_wrapped(|ui| self.unit_tools(ui));
         }
+        self.change_locale(l);
         self.change_direction(dir);
         self.refresh();
-    }
-
-    fn examples(&mut self, ui: &mut Ui) {
-        let p = colors(ui);
-        ui.label(bold(crate::tr().examples(), 17., p.ink));
-        ui.add_space(3.);
-        let l = self.request.locale;
-        let reverse = self.request.direction == Direction::Parse;
-        ui.horizontal_wrapped(|ui| {
-            for k in [
-                Kind::Expression,
-                Kind::Integer,
-                Kind::Decimal,
-                Kind::Fraction,
-                Kind::Currency,
-                Kind::Unit,
-                Kind::Date,
-                Kind::Ordinal,
-            ] {
-                let Some(example) = l.example(k, self.request.direction) else {
-                    continue;
-                };
-                let mixed_ordinal = !reverse
-                    && k == Kind::Ordinal
-                    && forms(k, l, self.request.direction).contains(&Form::Mixed);
-                let ordinal;
-                let name = if reverse {
-                    labels::kind(k)
-                } else if mixed_ordinal {
-                    ordinal = labels::ordinal(l);
-                    &ordinal
-                } else if k == Kind::Expression {
-                    crate::tr().kind_expression()
-                } else {
-                    example
-                };
-                let selected = self.request.kind == k
-                    && (!mixed_ordinal || self.request.form == Form::Mixed)
-                    && matches!(&self.request.input,Input::Text(s) if s==example);
-                let fill = if selected { p.tint } else { p.panel };
-                let edge = if selected { p.accent } else { p.line };
-                let b = Button::new(bold(name, 15., if selected { p.accent } else { p.ink }))
-                    .corner_radius(10)
-                    .fill(fill)
-                    .stroke(Stroke::new(1., edge))
-                    .min_size(vec2(66., 38.));
-                if ui
-                    .add(b)
-                    .on_hover_text(format!("{} · {example}", labels::kind(k)))
-                    .clicked()
-                {
-                    self.sample(k);
-                    if mixed_ordinal {
-                        self.request.form = Form::Mixed;
-                        self.refresh();
-                    }
-                    ui.ctx().request_repaint();
-                }
-            }
-        });
     }
 
     fn main_area(&mut self, ui: &mut Ui) {
         let p = colors(ui);
         self.switches(ui);
-        ui.add_space(10.);
+        ui.add_space(6.);
         if ui.available_width() >= 850. {
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 20.;
@@ -476,9 +566,9 @@ impl Desktop {
             ui.add_space(8.);
             self.output(ui, 230.);
         }
-        ui.add_space(10.);
+        ui.add_space(4.);
         self.examples(ui);
-        ui.add_space(6.);
+        ui.add_space(1.);
         ui.separator();
         ui.horizontal(|ui| {
             ui.label(text(crate::tr().offline(), 13., p.muted));
@@ -491,24 +581,38 @@ impl Desktop {
     fn help_content(&mut self, ui: &mut Ui) {
         let p = colors(ui);
         ui.label(crate::tr().help_start());
+        ui.label(crate::tr().section_help());
         ui.label(crate::tr().help_language());
         ui.label(crate::tr().help_mode());
         ui.label(crate::tr().help_context());
         ui.label(crate::tr().help_json());
         ui.label(crate::tr().help_examples());
+        ui.label(crate::tr().help_units());
+        ui.label(crate::tr().dict_help());
         ui.separator();
-        for &k in Kind::ALL {
-            if forms(k, self.request.locale, self.request.direction).is_empty() {
-                continue;
-            }
-            ui.horizontal_wrapped(|ui| {
-                ui.add_sized([210., 32.], Label::new(bold(labels::kind(k), 15., p.ink)));
-                let sample = labels::example(k, self.request.locale, self.request.direction);
-                if link(ui, sample) {
-                    self.sample(k);
-                    self.help = false;
+        for &section in Section::ALL {
+            ui.label(bold(labels::section(section), 17., p.accent));
+            for &k in section.kinds() {
+                if forms(k, self.request.locale, Direction::Render).is_empty() {
+                    continue;
                 }
-            });
+                let request = self.example_request(k);
+                let sample = labels::example(k, request.locale, request.direction);
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_sized([210., 32.], Label::new(bold(labels::kind(k), 15., p.ink)));
+                    let selected = if matches!(k, Kind::Expression | Kind::Fraction)
+                        && request.direction == Direction::Render
+                    {
+                        preview::sample_button(ui, sample, k, false).clicked()
+                    } else {
+                        link(ui, sample)
+                    };
+                    if selected {
+                        self.open_request(request);
+                        self.help = false;
+                    }
+                });
+            }
         }
         ui.separator();
         ui.label(crate::tr().help_notation());
@@ -519,6 +623,9 @@ impl Desktop {
 
     fn windows(&mut self, ctx: &egui::Context) {
         self.request_window(ctx);
+        self.gallery(ctx);
+        self.unit_dictionary(ctx);
+        self.user_dictionaries(ctx);
         let mut show_help = self.help;
         Window::new(crate::tr().help())
             .open(&mut show_help)
@@ -559,16 +666,28 @@ impl Desktop {
         let pad = if ui.available_width() < 840. { 18 } else { 36 };
         let top = Frame::new()
             .fill(p.panel)
-            .inner_margin(Margin::symmetric(pad, 14));
-        Panel::top("brand").frame(top).show(ui, |ui| self.top(ui));
+            .inner_margin(Margin::symmetric(pad, 10));
+        Panel::top("brand")
+            .frame(top)
+            .show_separator_line(false)
+            .show(ui, |ui| self.top(ui));
+        Panel::top("navigation")
+            .frame(Frame::new().fill(p.panel).inner_margin(Margin {
+                left: pad,
+                right: pad,
+                top: 0,
+                bottom: 10,
+            }))
+            .show(ui, |ui| self.navigation(ui));
         CentralPanel::default()
             .frame(
                 Frame::new()
                     .fill(p.paper)
-                    .inner_margin(Margin::symmetric(pad, 14)),
+                    .inner_margin(Margin::symmetric(pad, 10)),
             )
             .show(ui, |ui| {
                 ScrollArea::vertical()
+                    .id_salt(("workspace", self.request.kind))
                     .auto_shrink([false, false])
                     .show(ui, |ui| self.main_area(ui));
             });

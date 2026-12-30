@@ -5,7 +5,8 @@ use serde_json::{Value, json};
 fn context_schema(kind: Kind, locale: Locale, form: Form) -> Value {
     let mut props = serde_json::Map::new();
     for field in context_fields(kind, locale, form) {
-        let mut spec = json!({"type":"string","minLength":1,"maxLength":limits::FIELD_BYTES});
+        let mut spec =
+            json!({"type":"string","minLength":1,"maxLength":limits::field_bytes(&field.field)});
         if !field.allowed.is_empty() {
             spec["enum"] = json!(field.allowed);
         }

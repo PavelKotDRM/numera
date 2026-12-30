@@ -1,5 +1,43 @@
 # Numera changelog
 
+## 0.6.0 · December 30, 2026 · local working build
+
+Rule set `1.5.0` covers 311 combinations across 18 input classes.
+
+- Organized the desktop into Text, Markings, Numbers, Quantities, Date & time, Codes and Formulas. Each type retains its draft during the session. The catalog exposes the same groups.
+- Moved factory model readings to `kind=marking`. Migrate `purpose=marking` and model inputs previously sent through `text`, `identifier` or `code`. Use `form=digits` for individual digits.
+- Added a local editor for trilingual dictionaries, ordered precedence, templates, unit forms, preview, import and export. The CLI accepts `--dictionary` and the JSON API accepts an inline `dictionaries` array.
+- Corrected Russian degree agreement in `α=30°`. Added degree notation and reverse reading in mathematical expressions, with radians for calculations.
+
+## 0.5.0 · December 30, 2026 · local working build
+
+Rule set `1.4.0` covers 305 combinations across 17 input classes.
+
+- Expanded measurements to 2,505 entries and 14,384 accepted spellings for Russian, US English and Simplified Chinese. Added SI and binary prefixes, rates, powers, named multipliers and all 545 OKEI entries plus 52 international entries in its separate Annex A.
+- Added the [offline unit dictionary](Docs/units.html), desktop search, `numera units`, `POST /v1/units` and library lookups. The `unit` field accepts expressions, aliases and explicit OKEI codes. This changes the earlier finite enumeration in the request schema.
+- Added forward-only `text` for technical prose, Greek letters and model numbers. `ВП14-12М2` now reads as “ВП четырнадцать двенадцать М два”. Numeric codes retain their existing readings. `purpose=marking` selects grouped fields explicitly.
+- Added regression tests for every installed spelling and locale, reusable unit context, ambiguous symbols, numeric limits, generated documentation, application controls and transport consistency.
+
+## 0.4.0 · December 30, 2026 · local working build
+
+Rule set `1.3.0` covers 302 language, kind, form and direction combinations.
+
+- Added `content_mathml` to input, conversion, reverse reading and answer export for all ten mathematical classes. The importer supports Content and Strict Content MathML, local references and dictionary symbols. Expanded calculations include statistics, integer and complex arithmetic, functions, sets and lists.
+- Added Strict Content MathML export via `context.content_profile` and a localized desktop selector. Presentation and Content input support 2,125 named character references without an external DTD.
+- Added user-defined LaTeX commands and environments, optional arguments, scoped definitions and the `context.macros` field. Expansion stays local to the request.
+- Added 30 typeset examples to the desktop and [offline guide](Docs/examples.html). Reworked baselines, integral limits, fractions, paired delimiters, matrix layout and preview sizing.
+- Rust callers matching `Form`, `Syntax` or `Expr` exhaustively should handle `ContentMathml` in the first two enums and `Text` in the third. `Notation` gains `content_mathml`. JSON requests using existing spellings still work.
+
+## 0.3.0 · December 30, 2026 · local working build
+
+Rule set `1.2.0` covers 272 language, kind, form and direction combinations.
+
+- Added Unicode as a selectable input and output format. Expanded the LaTeX and Presentation MathML grammars, with additional import support for Content MathML.
+- Added all Greek letters, indices, integrals, derivatives, limits, sums, products, infinity, sets, quantifiers, vectors, matrices, systems, factorials and binomials. Controlled formula readings round-trip in Russian, US English and Simplified Chinese.
+- Added exact, symbolic and approximate evaluation of supported expressions, including readings supplied as input. Use `context.bindings` and `context.variables` for definitions and coordinate order. The API keeps source and answer representations separate.
+- Added a formula menu, native mathematical layout and independent copying of source notation, answer notation and the reading. Updated CLI, HTTP schemas, fixtures and documentation.
+- Rust clients with exhaustive matches on `Syntax`, `Form` or `Expr` need to account for the new variants. `Notation` gains `unicode` and `Output` gains optional `evaluation`. Existing wire tags for the other forms remain valid.
+
 ## 0.2.0 · December 30, 2026 · local working build
 
 Rule set `1.1.0` adds mathematical notation and separate language registries. No release has been published.

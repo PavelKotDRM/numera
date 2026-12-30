@@ -1,0 +1,140 @@
+# Content MathML 3 example	XML input	computed value (— for non-numeric objects and errors)
+plus	<apply><plus/><cn>1</cn><cn>2</cn><cn>3</cn><cn>4</cn></apply>	10
+times	<apply><times/><cn>2</cn><cn>3</cn><cn>4</cn></apply>	24
+minus	<apply><minus/><cn>4</cn><cn>3</cn></apply>	1
+minus	<apply><minus/><cn>3</cn></apply>	-3
+divide	<apply><divide/><cn>6</cn><cn>8</cn></apply>	3/4
+quotient	<apply><quotient/><cn>-7</cn><cn>3</cn></apply>	-2
+rem	<apply><rem/><cn>-7</cn><cn>3</cn></apply>	-1
+power	<apply><power/><cn>2</cn><cn>5</cn></apply>	32
+root	<apply><root/><degree><cn>3</cn></degree><cn>27</cn></apply>	3
+abs	<apply><abs/><cn type="complex-cartesian">3<sep/>4</cn></apply>	5
+factorial	<apply><factorial/><cn>5</cn></apply>	120
+min	<apply><min/><cn>3</cn><cn>0</cn><cn>-1</cn></apply>	-1
+max	<apply><max/><cn>3</cn><cn>4</cn><cn>0</cn></apply>	4
+gcd	<apply><gcd/><cn>12</cn><cn>8</cn><cn>16</cn></apply>	4
+lcm	<apply><lcm/><cn>8</cn><cn>6</cn><cn>12</cn></apply>	24
+floor	<apply><floor/><cn>-1.3</cn></apply>	-2
+ceiling	<apply><ceiling/><cn>-1.3</cn></apply>	-1
+conjugate	<apply><conjugate/><cn type="complex-cartesian">3<sep/>4</cn></apply>	3-4i
+real	<apply><real/><cn type="complex-cartesian">3<sep/>4</cn></apply>	3
+imaginary	<apply><imaginary/><cn type="complex-cartesian">3<sep/>4</cn></apply>	4
+arg	<apply><arg/><cn>1</cn></apply>	0
+log	<apply><log/><logbase><cn>2</cn></logbase><cn>8</cn></apply>	3
+ln	<apply><ln/><cn>1</cn></apply>	0
+exp	<apply><exp/><cn>0</cn></apply>	1
+and	<apply><and/><true/><true/><false/></apply>	false
+or	<apply><or/><false/><true/></apply>	true
+xor	<apply><xor/><true/><false/><true/></apply>	false
+not	<apply><not/><true/></apply>	false
+implies	<apply><implies/><false/><true/></apply>	true
+equivalent	<apply><equivalent/><true/><false/></apply>	false
+eq	<apply><eq/><cn>2</cn><cn>2</cn><cn>2</cn></apply>	true
+neq	<apply><neq/><cn>2</cn><cn>2</cn></apply>	false
+lt	<apply><lt/><cn>1</cn><cn>2</cn><cn>3</cn></apply>	true
+gt	<apply><gt/><cn>2</cn><cn>1</cn></apply>	true
+geq	<apply><geq/><cn>2</cn><cn>2</cn></apply>	true
+leq	<apply><leq/><cn>2</cn><cn>1</cn></apply>	false
+approx	<apply><approx/><cn>3</cn><cn>3</cn></apply>	true
+factorof	<apply><factorof/><cn>3</cn><cn>9</cn></apply>	true
+forall	<apply><forall/><bvar><ci>x</ci></bvar><domainofapplication><set><cn>1</cn><cn>2</cn><cn>3</cn></set></domainofapplication><apply><gt/><ci>x</ci><cn>0</cn></apply></apply>	true
+exists	<apply><exists/><bvar><ci>x</ci></bvar><condition><apply><in/><ci>x</ci><set><cn>1</cn><cn>2</cn></set></apply></condition><apply><eq/><ci>x</ci><cn>2</cn></apply></apply>	true
+in	<apply><in/><cn>1</cn><interval><cn>0</cn><cn>1</cn></interval></apply>	true
+notin	<apply><notin/><cn>1</cn><set><cn>0</cn></set></apply>	true
+subset	<apply><subset/><set><cn>1</cn></set><set><cn>1</cn></set></apply>	true
+prsubset	<apply><prsubset/><set><cn>1</cn></set><set><cn>1</cn></set></apply>	false
+notsubset	<apply><notsubset/><set><cn>3</cn></set><set><cn>1</cn></set></apply>	true
+notprsubset	<apply><notprsubset/><set><cn>1</cn></set><set><cn>1</cn></set></apply>	true
+union	<apply><union/><set><cn>1</cn><cn>2</cn></set><set><cn>2</cn><cn>3</cn></set></apply>	{1, 2, 3}
+intersect	<apply><intersect/><set><cn>1</cn><cn>2</cn></set><set><cn>2</cn><cn>3</cn></set></apply>	{2}
+setdiff	<apply><setdiff/><set><cn>1</cn><cn>2</cn></set><set><cn>2</cn></set></apply>	{1}
+card	<apply><card/><apply><cartesianproduct/><set><cn>1</cn><cn>2</cn></set><set><cn>3</cn><cn>4</cn></set></apply></apply>	4
+card	<apply><card/><list><cn>1</cn><cn>1</cn><cn>1</cn></list></apply>	3
+mean	<apply><mean/><cn>1</cn><cn>2</cn><cn>3</cn></apply>	2
+sdev	<apply><sdev/><cn>1</cn><cn>3</cn></apply>	1
+variance	<apply><variance/><cn>1</cn><cn>3</cn></apply>	1
+median	<apply><median/><cn>4</cn><cn>2</cn><cn>1</cn></apply>	2
+mode	<apply><mode/><cn>1</cn><cn>2</cn><cn>2</cn><cn>3</cn></apply>	2
+moment	<apply><moment/><degree><cn>2</cn></degree><momentabout><cn>2</cn></momentabout><cn>1</cn><cn>3</cn></apply>	1
+int	<apply><int/><bvar><ci>x</ci></bvar><lowlimit><cn>0</cn></lowlimit><uplimit><cn>1</cn></uplimit><apply><power/><ci>x</ci><cn>2</cn></apply></apply>	1/3
+diff	<apply><diff/><bvar><ci>x</ci></bvar><apply><power/><ci>x</ci><cn>2</cn></apply></apply>	2*x
+partialdiff	<apply><partialdiff/><bvar><ci>x</ci><degree><cn>2</cn></degree></bvar><apply><power/><ci>x</ci><cn>2</cn></apply></apply>	2
+limit	<apply><limit/><bvar><ci>x</ci></bvar><condition><apply><tendsto/><ci>x</ci><cn>0</cn></apply></condition><apply><divide/><apply><sin/><ci>x</ci></apply><ci>x</ci></apply></apply>	1
+sum	<apply><sum/><bvar><ci>x</ci></bvar><lowlimit><cn>1</cn></lowlimit><uplimit><cn>3</cn></uplimit><apply><power/><ci>x</ci><cn>2</cn></apply></apply>	14
+product	<apply><product/><bvar><ci>x</ci></bvar><lowlimit><cn>1</cn></lowlimit><uplimit><cn>4</cn></uplimit><ci>x</ci></apply>	24
+grad	<apply><grad/><apply><plus/><apply><power/><ci>x</ci><cn>2</cn></apply><apply><power/><ci>y</ci><cn>2</cn></apply></apply></apply>	⟨2*x, 2*y⟩
+laplacian	<apply><laplacian/><apply><plus/><apply><power/><ci>x</ci><cn>2</cn></apply><apply><power/><ci>y</ci><cn>2</cn></apply></apply></apply>	4
+divergence	<apply><divergence/><vector><ci>x</ci><ci>y</ci><ci>z</ci></vector></apply>	3
+curl	<apply><curl/><vector><apply><minus/><ci>y</ci></apply><ci>x</ci><cn>0</cn></vector></apply>	⟨0, 0, 2⟩
+determinant	<apply><determinant/><matrix><matrixrow><cn>1</cn><cn>2</cn></matrixrow><matrixrow><cn>3</cn><cn>4</cn></matrixrow></matrix></apply>	-2
+selector	<apply><selector/><matrix><matrixrow><cn>1</cn><cn>2</cn></matrixrow><matrixrow><cn>3</cn><cn>4</cn></matrixrow></matrix><cn>2</cn><cn>1</cn></apply>	3
+transpose	<apply><transpose/><matrix><matrixrow><cn>1</cn><cn>2</cn></matrixrow><matrixrow><cn>3</cn><cn>4</cn></matrixrow></matrix></apply>	[[1, 3], [2, 4]]
+scalarproduct	<apply><scalarproduct/><vector><cn>1</cn><cn>2</cn></vector><vector><cn>3</cn><cn>4</cn></vector></apply>	11
+vectorproduct	<apply><vectorproduct/><vector><cn>1</cn><cn>0</cn><cn>0</cn></vector><vector><cn>0</cn><cn>1</cn><cn>0</cn></vector></apply>	⟨0, 0, 1⟩
+outerproduct	<apply><outerproduct/><vector><cn>1</cn><cn>2</cn></vector><vector><cn>3</cn><cn>4</cn></vector></apply>	[[3, 4], [6, 8]]
+sin	<apply><sin/><cn>0</cn></apply>	0
+cos	<apply><cos/><cn>0</cn></apply>	1
+tan	<apply><tan/><cn>0</cn></apply>	0
+sec	<apply><sec/><cn>0</cn></apply>	1
+csc	<apply><csc/><apply><divide/><pi/><cn>2</cn></apply></apply>	1
+cot	<apply><cot/><apply><divide/><pi/><cn>4</cn></apply></apply>	1
+sinh	<apply><sinh/><cn>0</cn></apply>	0
+cosh	<apply><cosh/><cn>0</cn></apply>	1
+tanh	<apply><tanh/><cn>0</cn></apply>	0
+sech	<apply><sech/><cn>0</cn></apply>	1
+csch	<apply><csch/><cn>1</cn></apply>	0.850918128239
+coth	<apply><coth/><cn>1</cn></apply>	1.313035285499
+arcsin	<apply><arcsin/><cn>0</cn></apply>	0
+arccos	<apply><arccos/><cn>1</cn></apply>	0
+arctan	<apply><arctan/><cn>0</cn></apply>	0
+arccosh	<apply><arccosh/><cn>1</cn></apply>	0
+arccot	<apply><arccot/><cn>1</cn></apply>	0.785398163397
+arccoth	<apply><arccoth/><cn>2</cn></apply>	0.549306144334
+arccsc	<apply><arccsc/><cn>1</cn></apply>	1.570796326795
+arccsch	<apply><arccsch/><cn>1</cn></apply>	0.88137358702
+arcsec	<apply><arcsec/><cn>1</cn></apply>	0
+arcsech	<apply><arcsech/><cn>1</cn></apply>	0
+arcsinh	<apply><arcsinh/><cn>0</cn></apply>	0
+arctanh	<apply><arctanh/><cn>0</cn></apply>	0
+integers	<integers/>	ℤ
+reals	<reals/>	ℝ
+rationals	<rationals/>	ℚ
+naturalnumbers	<naturalnumbers/>	ℕ
+complexes	<complexes/>	ℂ
+primes	<primes/>	ℙ
+emptyset	<emptyset/>	{}
+exponentiale	<exponentiale/>	2.718281828459
+imaginaryi	<imaginaryi/>	1i
+notanumber	<notanumber/>	—
+true	<true/>	true
+false	<false/>	false
+pi	<pi/>	3.14159265359
+eulergamma	<eulergamma/>	0.577215664902
+infinity	<infinity/>	∞
+semantics	<semantics><cn>3</cn><annotation encoding="application/x-tex">3</annotation></semantics>	3
+share	<apply><plus/><cn id="val">9</cn><share src="#val"/></apply>	18
+cs	<cs>White SPACE &amp; 中文</cs>	"White SPACE & 中文"
+cbytes	<cbytes>YWJjZA==</cbytes>	—
+cerror	<cerror><csymbol cd="error">invalid</csymbol><cs>message</cs></cerror>	—
+reln	<reln><eq/><cn>2</cn><cn>2</cn></reln>	true
+fn	<apply><fn><plus/></fn><cn>1</cn><cn>5</cn></apply>	6
+declare	<declare><ci>c</ci><cn>1</cn></declare>	—
+piecewise	<piecewise><piece><cn>3</cn><false/></piece><otherwise><cn>7</cn></otherwise></piecewise>	7
+lambda	<apply><lambda><bvar><ci>x</ci></bvar><apply><power/><ci>x</ci><cn>2</cn></apply></lambda><cn>3</cn></apply>	9
+bind	<apply><bind><csymbol cd="fns1">lambda</csymbol><bvar><ci>x</ci></bvar><apply><power/><ci>x</ci><cn>2</cn></apply></bind><cn>4</cn></apply>	16
+ident	<apply><ident/><cn>8</cn></apply>	8
+inverse	<apply><apply><inverse/><exp/></apply><cn>1</cn></apply>	0
+compose	<apply><apply><compose/><cos/><sin/></apply><cn>0</cn></apply>	1
+domain	<apply><domain/><sin/></apply>	ℝ
+codomain	<apply><codomain/><cos/></apply>	ℝ
+image	<apply><image/><lambda><bvar><ci>x</ci></bvar><apply><power/><ci>x</ci><cn>2</cn></apply></lambda><set><cn>1</cn><cn>2</cn><cn>3</cn></set></apply>	{1, 4, 9}
+based_float	<apply><csymbol cd="nums1">based_float</csymbol><cn>16</cn><cs>f.8</cs></apply>	31/2
+Laplacian	<apply><csymbol cd="veccalc1">Laplacian</csymbol><apply><power/><ci>x</ci><cn>2</cn></apply></apply>	2
+matrixcolumn	<apply><csymbol cd="linalg3">matrix</csymbol><apply><csymbol cd="linalg3">matrixcolumn</csymbol><cn>1</cn><cn>2</cn></apply><apply><csymbol cd="linalg3">matrixcolumn</csymbol><cn>3</cn><cn>4</cn></apply></apply>	[[1, 3], [2, 4]]
+range	<apply><csymbol cd="fns1">range</csymbol><sin/></apply>	ℝ
+image	<apply><csymbol cd="fns1">image</csymbol><sin/></apply>	[-1, 1]
+moment	<apply><csymbol cd="s_data1">moment</csymbol><cn>2</cn><cn>2</cn><cn>1</cn><cn>3</cn><cn>5</cn></apply>	11/3
+list_selector	<apply><csymbol cd="list2">list_selector</csymbol><cn>2</cn><list><cn>3</cn><cn>5</cn></list></apply>	5
+append	<apply><csymbol cd="list2">first</csymbol><apply><csymbol cd="list2">reverse</csymbol><apply><csymbol cd="list2">append</csymbol><list><cn>3</cn></list><list><cn>5</cn></list></apply></apply></apply>	5
+nil	<apply><csymbol cd="list2">size</csymbol><apply><csymbol cd="list2">cons</csymbol><cn>1</cn><csymbol cd="list2">nil</csymbol></apply></apply>	1
+log10	<apply><log/><cn>1000</cn></apply>	3

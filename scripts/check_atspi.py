@@ -11,6 +11,8 @@ import time
 def check(binary):
     with tempfile.TemporaryDirectory(prefix="numera-atspi-") as home:
         env = dict(os.environ, HOME=home, XDG_RUNTIME_DIR=home, XDG_CONFIG_HOME=home,
+                   XDG_DATA_HOME=home, LANG="C.UTF-8", LC_ALL="C.UTF-8",
+                   NUMERA_DICTIONARIES_FILE=str(Path(home) / "dictionaries.json"),
                    XDG_CACHE_HOME=home, GSETTINGS_BACKEND="memory", LIBGL_ALWAYS_SOFTWARE="1")
         for key in ("WAYLAND_DISPLAY", "AT_SPI_BUS_ADDRESS", "DBUS_SESSION_BUS_ADDRESS"):
             env.pop(key, None)
@@ -41,8 +43,10 @@ def inspect_tree(binary):
                             "org.a11y.atspi.Accessible.GetChildren")
             for dest in re.findall(r"'(:\d+\.\d+)'", children):
                 tree = call(bus, dest, "/org/a11y/atspi/cache", "org.a11y.atspi.Cache.GetItems")
-                if all(label in tree for label in ("Numera", "LaTeX", "MathML")):
-                    print("Linux AT-SPI exposed Numera, LaTeX and MathML")
+                labels = ("Numera", "Text", "Markings", "Numbers", "Quantities", "Date & time",
+                          "Codes", "Formulas", "My dictionaries", "JSON")
+                if all(label in tree for label in labels):
+                    print("Linux AT-SPI exposed all seven tasks, My dictionaries and JSON")
                     return
             time.sleep(0.5)
         raise RuntimeError("The Numera controls did not appear in the AT-SPI cache")

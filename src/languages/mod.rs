@@ -97,6 +97,7 @@ impl Locale {
 }
 
 type Word = &'static str;
+mod math;
 
 pub(crate) struct Pack {
     pub name: Word,
@@ -138,13 +139,14 @@ pub(crate) struct Numbers {
 
 pub(crate) struct Alphabet {
     pub latin: [Word; 26],
-    pub greek: [Word; 11],
+    pub greek: [Word; 31],
     pub capital: Word,
     pub underscore: Word,
     pub normalize: fn(&str) -> String,
 }
 
 pub(crate) struct Math {
+    pub terms: &'static [(Word, Word)],
     pub plus: Word,
     pub minus: Word,
     pub multiply: Word,

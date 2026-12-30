@@ -208,11 +208,7 @@ fn operator_dictionary_in_every_locale() {
             assert_eq!(complete(&req).text, text);
             req.input = text.into();
             req.direction = Direction::Parse;
-            if matches!(op, "+" | "-" | "*" | "/" | "=" | "<" | ">") {
-                assert_eq!(complete(&req).value, formula);
-            } else {
-                assert!(convert(&req).is_err());
-            }
+            assert_eq!(complete(&req).value, formula);
         }
     }
 }

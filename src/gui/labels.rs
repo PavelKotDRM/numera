@@ -1,4 +1,17 @@
-use crate::{Direction, Form, Kind, Locale};
+use crate::{Direction, Form, Kind, Locale, Section};
+
+pub fn section(s: Section) -> &'static str {
+    let t = crate::tr();
+    match s {
+        Section::Text => t.kind_text(),
+        Section::Markings => t.kind_marking(),
+        Section::Numbers => t.section_numbers(),
+        Section::Measurements => t.section_measurements(),
+        Section::Calendar => t.section_calendar(),
+        Section::Codes => t.section_codes(),
+        Section::Mathematics => t.section_math(),
+    }
+}
 
 pub fn kind(k: Kind) -> &'static str {
     match k {
@@ -16,6 +29,8 @@ pub fn kind(k: Kind) -> &'static str {
         Kind::Currency => crate::tr().kind_currency(),
         Kind::Unit => crate::tr().kind_unit(),
         Kind::Code => crate::tr().kind_code(),
+        Kind::Text => crate::tr().kind_text(),
+        Kind::Marking => crate::tr().kind_marking(),
         Kind::Identifier => crate::tr().kind_identifier(),
         Kind::Expression => crate::tr().kind_expression(),
     }
@@ -32,6 +47,8 @@ pub fn form(f: Form) -> &'static str {
         Form::Evaluate => crate::tr().form_evaluate(),
         Form::Latex => "LaTeX",
         Form::Mathml => "MathML",
+        Form::ContentMathml => "Content MathML",
+        Form::Unicode => "Unicode",
     }
 }
 
@@ -53,6 +70,11 @@ pub fn label(k: &str) -> &str {
         "unit" => crate::tr().field_unit(),
         "purpose" => crate::tr().field_purpose(),
         "pronunciation" => crate::tr().field_pronunciation(),
+        "bindings" => crate::tr().field_bindings(),
+        "macros" => crate::tr().field_macros(),
+        "content_profile" => crate::tr().field_content_profile(),
+        "strict" => crate::tr().option_strict(),
+        "variables" => crate::tr().field_variables(),
         "masculine" => crate::tr().option_masculine(),
         "feminine" => crate::tr().option_feminine(),
         "neuter" => crate::tr().option_neuter(),

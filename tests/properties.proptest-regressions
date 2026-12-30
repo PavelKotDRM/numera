@@ -5,3 +5,9 @@
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
 cc 13eca7f0bac878e1e8f75408c0bf38bf1bbeca3269995a01429fffef0e15f682 # shrinks to f64bits = 2640256962924587024, f32bits = 0
+cc fcb04d6c6a1113bcaa7fd0520790d65d9b2746317c125f7c8acb55d9d9e305a5 # shrinks to source = "(-\\begin{pmatrix}0&0.707\\end{pmatrix})-((62.94)^{\\forall i\\in\\{1,2\\}:i>0})", l = 1, value = true
+cc a4390e3ef1a912912109a98fa5bbb5a96af7ffa13201849df3e39044ad35886d # shrinks to xml = "<apply><abs/><apply><plus/><cn>0</cn><cn>-1</cn></apply></apply>", l = 0
+cc 6b01b8e778f318ea653ad99eb5b65b40f2723d7ba8bd2ec90be8f41efe1220b8 # shrinks to xml = "<apply><plus/><apply><eq/><apply><factorial/><cn>3</cn></apply><cn>0</cn></apply><cn>0</cn></apply>", l = 0
+cc fc6ac3b9c4db9db7563a0a7b7bfab91122e6bf0829a5d7c932bc571e342e1a51 # shrinks to xml = "<apply><factorial/><apply><root/><degree><cn>3</cn></degree><cn>0</cn></apply></apply>", l = 2
+cc 954e1b7311581801342f2685e7dd4f4047c50a40ab3a8fed54731049effef586 # shrinks to xml = "<list><apply><minus/><apply><sin/><cn>0</cn></apply></apply><cn>0</cn></list>", l = 2
+cc e9201ab59d5583caad414cf77e2d38d5871967faaadbfbd3343184877f5f729f # shrinks to xml = "<apply><plus/><cn>0</cn><apply><factorial/><apply><diff/><bvar><ci>t</ci></bvar><ci>x</ci></apply></apply></apply>", l = 0

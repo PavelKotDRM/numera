@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numera · Единицы измерения · Units · 计量单位</title>
+<style>
+:root{color-scheme:light dark;--paper:#f6f7fa;--panel:#fff;--ink:#152638;--quiet:#536478;--rule:#d8e0e8;--accent:#066957;--faint:#e2f4ee;--select:#edf2f7}
+@media(prefers-color-scheme:dark){:root{--paper:#101822;--panel:#192431;--ink:#f2f6ff;--quiet:#afc2d5;--rule:#354459;--accent:#79e3c3;--faint:#173b36;--select:#223047}}
+*{box-sizing:border-box}
+body{margin:0 auto;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui,"Microsoft YaHei",sans-serif;max-width:1180px;padding:24px clamp(14px,4vw,48px) 52px}
+header,.line,nav,.chips,.labels,summary,.example{display:flex;align-items:center;gap:12px}
+header,.line{justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.brand{font-weight:750;letter-spacing:-.03em;font-size:21px}
+.brand b{color:var(--accent);font-family:Georgia,serif;font-size:25px;padding-right:6px}
+small,.quiet,.count,.labels,footer{font-size:14px;color:var(--quiet)}
+h1{font-size:clamp(28px,4vw,40px);margin:28px 0 2px;letter-spacing:-.035em;line-height:1.2}
+p{margin:8px 0 18px}
+select,input,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--rule);border-radius:8px}
+select,button{padding:7px 12px;cursor:pointer;font-size:14px}
+input{width:100%;padding:13px 15px;font-size:18px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.42;cursor:default}
+button:hover:enabled,summary:hover{background:var(--select)}
+.chips{flex-wrap:wrap;gap:7px;margin:12px 0}
+.chips button{border-color:transparent;background:var(--faint);color:var(--accent);padding:4px 11px;font-weight:600;overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
+.line{margin:20px 0 12px}
+.count{font-variant-numeric:tabular-nums}
+nav{gap:7px}
+.labels,summary,.example{display:grid;grid-template-columns:16% repeat(3,minmax(0,1fr)) 18px;padding:14px 18px;overflow-wrap:anywhere}
+.labels{font-weight:650;font-size:13px;padding-block:10px}
+#results{border:1px solid var(--rule);background:var(--panel);border-radius:14px;overflow:hidden}
+details+details{border-top:1px solid var(--rule)}
+summary{cursor:pointer;list-style:none;min-height:62px;outline-offset:-3px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"＋";text-align:center;color:var(--quiet)}
+[open] summary::after{content:"−"}
+[open] summary{background:var(--select)}
+strong{color:var(--accent);font-size:17px}
+.code{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;cursor:text}
+.extra{padding:6px 18px 12px;border-top:1px solid var(--rule)}
+.example{font-size:15px;padding-inline:0}
+.example b{font-weight:650}
+.empty{padding:24px 18px;margin:0}
+.mobile{display:none}
+footer{padding-top:18px}
+#notice{position:fixed;inset:auto 12px 24px;margin:auto;width:fit-content;max-width:90%;background:var(--ink);color:var(--paper);border-radius:9px;padding:8px 15px;overflow-wrap:anywhere}
+#notice:empty{display:none}
+@media(max-width:700px){
+ body{font-size:15px;padding-top:16px}
+ .labels{display:none}
+ summary,.example{grid-template-columns:minmax(0,1fr) 22px;gap:6px}
+ summary>*:not(:first-child),.example>span{grid-column:1/-1}
+ summary::after{grid-column:2;grid-row:1}
+ .mobile{display:inline-block;font-weight:600;font-size:11px;color:var(--quiet);margin-right:8px}
+ .line{margin:16px 0 10px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><b aria-hidden="true">Σ</b> Numera <small> {{version}}</small></div>
+<select id="locale" aria-label="Язык / Language / 语言"><option value="0">Русский</option><option value="1">English</option><option value="2">简体中文</option></select>
+</header>
+<main>
+<h1 id="title"></h1>
+<p class="quiet" id="coverage" data-spellings="{{count}}" data-codes="{{codes}}"></p>
+<input id="search" type="search" autocomplete="off" spellcheck="false" maxlength="128">
+<div class="chips" id="samples"></div>
+<p class="quiet" id="hint"></p>
+<div class="line"><span id="count" class="count" role="status"></span><nav><button id="prev" type="button"></button><button id="next" type="button"></button></nav></div>
+<div class="labels" id="labels"></div>
+<div id="results"></div>
+<noscript>Для поиска включите JavaScript. Enable JavaScript for search. 请启用 JavaScript 搜索。</noscript>
+</main>
+<footer id="foot"></footer>
+<div role="status" id="notice"></div>
+<script type="application/json" id="data">{{records}}</script>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const records = JSON.parse(el("data").textContent);
+const ui = [
+  ["Справочник единиц измерения","Записи","Варианты ввода","Коды ОКЕИ",
+   "Найти символ, название на любом из трёх языков или код ОКЕИ",
+   "Откройте строку для примера. Нажмите на обозначение в списке вариантов, чтобы скопировать его.",
+   "Назад","Далее","Обозначение","ОКЕИ","Нет совпадений. Попробуйте другое написание.","Скопировано","Выделите обозначение и скопируйте вручную.",
+   "Поиск учитывает точное совпадение в первую очередь. При вводе в Numera регистр важен. В число вариантов входят обозначения, названия и формы кодов ОКЕИ."],
+  ["Unit dictionary","entries","accepted spellings","OKEI codes",
+   "Find a symbol, a name in any of the three languages or an OKEI code",
+   "Expand a row to see an example. Select a spelling below the example to copy it.",
+   "Previous","Next","Symbol","OKEI","No matches. Try another spelling.","Copied","Select the symbol and copy it manually.",
+   "Exact matches come first. Unit input in Numera is case-sensitive. The spelling count includes symbols, names and OKEI code forms."],
+  ["计量单位词典","条目","种输入形式","个 OKEI 代码",
+   "搜索符号、三种语言中的名称或 OKEI 代码",
+   "展开条目可查看示例。点击示例下方的符号即可复制。",
+   "上一页","下一页","符号","OKEI","没有匹配项，请尝试其他写法。","已复制","请选择符号并手动复制。",
+   "精确匹配优先。Numera 输入区分大小写。输入形式包括符号、名称及 OKEI 代码的不同写法。"]
+];
+const contextNote=["Только при явном выборе единицы","Requires an explicit unit","需要指定单位"];
+const languages=["ru-RU","en-US","zh-CN"], columns=["Русский","English","中文"];
+const fold = s => s.toLowerCase().replaceAll("ё","е").replaceAll("µ","μ");
+const entries = records.map(record => {
+  const keys = [record.code, ...record.aliases];
+  return {record, keys, names:record.names.map(fold), aliases:keys.concat(record.context_aliases).map(fold)};
+});
+function search(input) {
+  const s=input.trim(), key=fold(s);
+  if (!s) return entries;
+  const groups = Array.from({length:6},()=>[]);
+  for (const e of entries) {
+    const {record,keys,names,aliases}=e;
+    if (keys.includes(s) || record.okei.includes(s)) groups[0].push(e);
+    else if (names.includes(key) || aliases.includes(key)) groups[1].push(e);
+    else if (keys.some(v=>v.startsWith(s))) groups[2].push(e);
+    else if (names.some(v=>v.startsWith(key)) || aliases.some(v=>v.startsWith(key))) groups[3].push(e);
+    else if (names.some(v=>v.includes(key))) groups[4].push(e);
+    else if (aliases.some(v=>v.includes(key))) groups[5].push(e);
+  }
+  return groups.flat();
+}
+let locale=0, offset=0, hits=entries, timeout;
+const pageSize=32;
+function tag(name,value,cls) {
+  const node=document.createElement(name);
+  if (value) node.textContent=value;
+  if (cls) node.className=cls;
+  return node;
+}
+async function copy(button) {
+  const code=button.textContent;
+  try {
+    await navigator.clipboard.writeText(code);
+    el("notice").textContent=ui[locale][11]+" · "+code;
+  } catch {
+    const range=document.createRange(), selection=window.getSelection();
+    range.selectNodeContents(button);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    el("notice").textContent=ui[locale][12];
+  }
+  clearTimeout(timeout);
+  timeout=setTimeout(()=>{el("notice").textContent="";},2300);
+}
+function row(entry,order) {
+  const {record:r,keys}=entry;
+  const details=tag("details"), summary=tag("summary"), extra=tag("div",null,"extra"), example=tag("div",null,"example");
+  const heading=tag("div");
+  heading.append(tag("strong",r.code));
+  if (r.okei.length) heading.append(tag("div",ui[locale][9]+" "+r.okei.join(", "),"quiet"));
+  summary.append(heading);
+  example.append(tag("b","2 "+r.code,"code"));
+  for (const i of order) {
+    for (const [part,value] of [[summary,r.names[i]],[example,r.examples[i]]]) {
+      const field=tag("span");
+      field.lang=languages[i];
+      field.append(tag("span",columns[i],"mobile"),value);
+      part.append(field);
+    }
+  }
+  const variants=tag("div",null,"chips");
+  for (const key of keys) {
+    const button=tag("button",key);
+    button.type="button";
+    button.onclick=()=>copy(button);
+    variants.append(button);
+  }
+  extra.append(example,variants);
+  if (r.context_aliases.length) {
+    extra.append(tag("p",contextNote[locale]+" (unit="+r.code+") · "+r.context_aliases.join(", "),"quiet"));
+  }
+  details.append(summary,extra);
+  return details;
+}
+function render() {
+  const t=ui[locale], order=[locale,...[0,1,2].filter(i=>i!==locale)];
+  document.documentElement.lang=languages[locale];
+  el("title").textContent=t[0];
+  const meta=el("coverage"), format=new Intl.NumberFormat(languages[locale]);
+  const totals=[records.length,Number(meta.dataset.spellings),Number(meta.dataset.codes)];
+  meta.textContent=totals.map((n,i)=>locale===0 ? t[i+1]+" — "+format.format(n) : format.format(n)+" "+t[i+1]).join("   ·   ");
+  el("search").placeholder=t[4];
+  el("search").setAttribute("aria-label",t[4]);
+  el("hint").textContent=t[5];
+  el("prev").textContent="← "+t[6];
+  el("next").textContent=t[7]+" →";
+  el("foot").textContent=t[13];
+  el("labels").replaceChildren(tag("span",t[8]),...order.map(i=>tag("span",columns[i])));
+  const total=hits.length, end=Math.min(offset+pageSize,total);
+  el("count").textContent=total ? (offset+1)+"–"+end+" / "+total : "0";
+  el("prev").disabled=offset===0;
+  el("next").disabled=end>=total;
+  const list=hits.slice(offset,end).map(entry=>row(entry,order));
+  el("results").replaceChildren(...(total ? list : [tag("p",t[10],"empty")]));
+}
+function filter() {
+  hits=search(el("search").value);
+  offset=0;
+  render();
+}
+for (const s of ["кВт·ч","MΩ","kg/m³","Mbps","мА","МА","千米","796"]) {
+  const button=tag("button",s);
+  button.type="button";
+  button.onclick=()=>{el("search").value=s;filter();};
+  el("samples").append(button);
+}
+el("search").oninput=filter;
+el("prev").onclick=()=>{offset=Math.max(0,offset-pageSize);render();};
+el("next").onclick=()=>{if(offset+pageSize<hits.length) offset+=pageSize;render();};
+el("locale").onchange=()=>{locale=Number(el("locale").value);render();};
+const preferred=navigator.language.split("-")[0];
+el("locale").value=preferred==="zh"?"2":preferred==="en"?"1":"0";
+el("locale").onchange();
+</script>
+</body>
+</html>

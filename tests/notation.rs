@@ -91,6 +91,15 @@ fn xml_namespaces_layout_and_entities() {
             r"\alpha<1",
         ),
         ("<math><mi>x</mi><mo>&gt;=</mo><mn>−1</mn></math>", "x>=-1"),
+        ("<math><mi>&alpha;</mi></math>", r"\alpha"),
+        (
+            "<math><mi>sin</mi><mo>&ApplyFunction;</mo><mi>&pi;</mi></math>",
+            r"\sin(\pi)",
+        ),
+        (
+            "<math><mn>2</mn><mo>&InvisibleTimes;</mo><mi>x</mi></math>",
+            "2*x",
+        ),
         (
             "<math><mi>sin</mi><mo>&#x2061;</mo><mi>π</mi></math>",
             r"\sin(\pi)",
@@ -199,7 +208,11 @@ fn numeric_types_regain_their_own_grammar() {
                 q.mode = mode;
                 let original = run(&q);
                 let n = original.notation.as_ref().unwrap();
-                for (syntax, s) in [(Syntax::Latex, &n.latex), (Syntax::Mathml, &n.mathml)] {
+                for (syntax, s) in [
+                    (Syntax::Latex, &n.latex),
+                    (Syntax::Mathml, &n.mathml),
+                    (Syntax::Unicode, &n.unicode),
+                ] {
                     q.syntax = Some(syntax);
                     q.input = Input::from(s.as_str());
                     let b = run(&q);
@@ -268,7 +281,7 @@ fn reject_unsupported_or_malformed_markup() {
         "<math>12</math>",
         "<math><mn>1</math>",
         "<math><mn>1+2</mn></math>",
-        "<math><mi>x</mi><mi>y</mi></math>",
+        "<math><mi>foo</mi><mi>bar</mi></math>",
         "<math><mo>+1</mo></math>",
         "<math><mo>&#x2061;</mo><mi>x</mi></math>",
         "<math><mn>1</mn><mrow><mo>+</mo><mn>4</mn></mrow><mn>2</mn></math>",
@@ -277,7 +290,7 @@ fn reject_unsupported_or_malformed_markup() {
         "<math><msup><mn>1</mn><mn>2</mn><mn>3</mn></msup></math>",
         "<math><mroot><mn>1</mn></mroot></math>",
         "<math><mi><mn>2</mn></mi></math>",
-        "<math><apply><plus/><cn>2</cn><cn>3</cn></apply></math>",
+        "<math><apply><divide/><cn>2</cn></apply></math>",
         "<math><script>1</script></math>",
         r#"<math onclick="alert(1)"><mn>1</mn></math>"#,
         r#"<math xmlns="urn:other"><mn>1</mn></math>"#,
@@ -287,13 +300,13 @@ fn reject_unsupported_or_malformed_markup() {
         r#"<!DOCTYPE math [<!ENTITY x SYSTEM "file:///missing">]><math><mn>&x;</mn></math>"#,
         r#"<?style href="missing"?><math><mn>1</mn></math>"#,
         "<math><math><mn>1</mn></math></math>",
-        "<math><mi>&alpha;</mi></math>",
+        "<math><mi>&unknownEntity;</mi></math>",
         r"$1+2",
         r"\[x\)",
         r"\operatorname{input}{x}",
         r"\mathrm{a<b}",
-        r"\mathrm{sin}",
-        r"\mathit{sqrt}",
+        r"\mathrm{sin}()",
+        r"\mathit{sqrt}()",
         r"\frac12",
     ] {
         assert!(convert(&formula(s, Locale::En)).is_err(), "{s}");

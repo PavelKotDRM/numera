@@ -27,17 +27,38 @@ enum Command {
     #[command(about = tr().cli_parse())]
     Parse(Conversion),
     #[command(about = tr().cli_request())]
-    Request { file: Option<PathBuf> },
+    Request {
+        file: Option<PathBuf>,
+        #[arg(long, help=tr().dict_cli())]
+        dictionary: Option<PathBuf>,
+    },
     #[command(about = tr().cli_batch())]
-    Batch { file: Option<PathBuf> },
+    Batch {
+        file: Option<PathBuf>,
+        #[arg(long, help=tr().dict_cli())]
+        dictionary: Option<PathBuf>,
+    },
+    #[command(about = tr().dict_check())]
+    CheckDictionary { file: PathBuf },
     #[command(about = tr().cli_schema())]
     Schema,
     #[command(about = tr().cli_catalog())]
     Catalog,
+    #[command(about = tr().unit_dictionary())]
+    Units {
+        #[arg(default_value="",help=tr().unit_search())]
+        query: String,
+        #[arg(short,long,default_value="ru-RU",help=tr().reading_choice(choices(Locale::ALL)))]
+        locale: Locale,
+        #[arg(long,default_value_t=0,help=tr().unit_offset())]
+        offset: usize,
+    },
 }
 
 #[derive(Args)]
 struct Conversion {
+    #[arg(long, help=tr().dict_cli())]
+    dictionary: Option<PathBuf>,
     #[arg(help=tr().cli_input())]
     #[arg(allow_negative_numbers = true)]
     input: String,
@@ -164,6 +185,7 @@ fn output(response: Response, plain: bool) -> Result<u8, Error> {
 }
 
 fn single(args: Conversion, direction: Direction) -> Result<u8, Error> {
+    let set = dictionaries(args.dictionary)?;
     let mut context: Context = if let Some(s) = args.context {
         parse_context(&s)?
     } else {
@@ -189,10 +211,11 @@ fn single(args: Conversion, direction: Direction) -> Result<u8, Error> {
         syntax: args.syntax,
         direction,
         context,
+        dictionaries: Vec::new(),
         float: None,
     };
     loop {
-        let answer = convert(&req);
+        let answer = set.convert(&req);
         if args.interactive
             && let Ok(Outcome::NeedsContext { fields, .. }) = &answer
         {
@@ -231,7 +254,14 @@ fn reader(file: Option<PathBuf>) -> Result<Box<dyn BufRead>, Error> {
     }
 }
 
-fn batch(mut input: Box<dyn BufRead>) -> Result<u8, Error> {
+fn dictionaries(file: Option<PathBuf>) -> Result<DictionarySet, Error> {
+    let Some(file) = file else {
+        return Ok(DictionarySet::default());
+    };
+    DictionarySet::compile(&read_dictionaries(reader(Some(file))?)?)
+}
+
+fn batch(mut input: Box<dyn BufRead>, set: &DictionarySet) -> Result<u8, Error> {
     let mut buf = Vec::new();
     let mut code = 0;
     loop {
@@ -253,7 +283,10 @@ fn batch(mut input: Box<dyn BufRead>) -> Result<u8, Error> {
         } else if read > limits::REQUEST_BYTES {
             input.skip_until(b'\n').map_err(io_error)?;
         }
-        let status = output(convert_json(&buf), false)?;
+        let status = output(
+            parse_request(&buf).and_then(|q| set.convert(&q)).into(),
+            false,
+        )?;
         if status == 2 || code == 0 {
             code = status;
         }
@@ -287,21 +320,42 @@ fn run() -> Result<u8, Error> {
     match cli.command {
         Command::Render(args) => single(args, Direction::Render),
         Command::Parse(args) => single(args, Direction::Parse),
-        Command::Request { file } => {
+        Command::Request { file, dictionary } => {
+            let set = dictionaries(dictionary)?;
             let mut buf = Vec::new();
             reader(file)?
                 .take((limits::REQUEST_BYTES + 1) as u64)
                 .read_to_end(&mut buf)
                 .map_err(io_error)?;
-            output(convert_json(&buf), false)
+            output(
+                parse_request(&buf).and_then(|q| set.convert(&q)).into(),
+                false,
+            )
         }
-        Command::Batch { file } => batch(reader(file)?),
+        Command::Batch { file, dictionary } => batch(reader(file)?, &dictionaries(dictionary)?),
+        Command::CheckDictionary { file } => {
+            let list = read_dictionaries(reader(Some(file))?)?;
+            print_json(&serde_json::json!({
+                "dictionaries": list.len(),
+                "enabled": list.iter().filter(|d| d.enabled).count(),
+                "entries": list.iter().map(|d|d.entries.len()).sum::<usize>(),
+            }))?;
+            Ok(0)
+        }
         Command::Schema => {
             print_json(&schemas())?;
             Ok(0)
         }
         Command::Catalog => {
             print_json(&catalog())?;
+            Ok(0)
+        }
+        Command::Units {
+            query,
+            locale,
+            offset,
+        } => {
+            print_json(&unit_page(locale, &query, offset)?)?;
             Ok(0)
         }
     }

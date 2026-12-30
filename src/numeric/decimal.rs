@@ -28,10 +28,22 @@ fn ending(n: &str) -> bool {
 pub(crate) fn speak(l: Locale, n: &Number, by_digit: bool, g: Gram) -> Res<String> {
     let sign = words::sign(l, n.sign);
     let fractions = l == Locale::Ru && !by_digit && (1..=POWERS.len()).contains(&n.fraction.len());
+    let feminine = match g.case {
+        Case::Gen | Case::Acc | Case::Dat => Gram {
+            case: g.case,
+            ..Gram::fem()
+        },
+        _ => Gram::fem(),
+    };
+    let singular = match feminine.case {
+        Case::Gen | Case::Dat => ("целой", "ой"),
+        Case::Acc => ("целую", "ую"),
+        _ => ("целая", "ая"),
+    };
     let whole = if by_digit {
         words::digits(l, &n.whole, false)?
     } else if fractions {
-        words::card(l, &n.whole, Gram::fem())?
+        words::card(l, &n.whole, feminine)?
     } else {
         words::card(l, &n.whole, g)?
     };
@@ -40,12 +52,20 @@ pub(crate) fn speak(l: Locale, n: &Number, by_digit: bool, g: Gram) -> Res<Strin
     }
     if fractions {
         let w = if ending(&n.whole) {
-            "целая"
+            singular.0
+        } else if feminine.case == Case::Dat {
+            "целым"
         } else {
             "целых"
         };
-        let f = words::card(l, unpad(&n.fraction), Gram::fem())?;
-        let e = if ending(&n.fraction) { "ая" } else { "ых" };
+        let f = words::card(l, unpad(&n.fraction), feminine)?;
+        let e = if ending(&n.fraction) {
+            singular.1
+        } else if feminine.case == Case::Dat {
+            "ым"
+        } else {
+            "ых"
+        };
         let name = format!("{}{e}", POWERS[n.fraction.len() - 1]);
         Ok(l.join(&[sign, &whole, w, &f, &name]))
     } else {
@@ -59,18 +79,41 @@ pub(crate) fn speak(l: Locale, n: &Number, by_digit: bool, g: Gram) -> Res<Strin
 }
 
 pub(crate) fn read(l: Locale, text: &str, mode: Mode, by_digit: bool) -> Res<Number> {
+    read_case(l, text, mode, by_digit, Case::Nom)
+}
+
+pub(crate) fn read_case(
+    l: Locale,
+    text: &str,
+    mode: Mode,
+    by_digit: bool,
+    case: Case,
+) -> Res<Number> {
     let (sign, s) = words::split_sign(l, text);
+    let gram = Gram {
+        case,
+        ..Default::default()
+    };
     if l == Locale::Ru && !by_digit {
-        for token in [" целая ", " целых "] {
+        let feminine = Gram {
+            case,
+            ..Gram::fem()
+        };
+        let (tokens, endings) = if case == Case::Dat {
+            ([" целой ", " целым "], ["ой", "ым"])
+        } else {
+            ([" целая ", " целых "], ["ая", "ых"])
+        };
+        for token in tokens {
             if let Some((a, b)) = s.split_once(token) {
-                let whole = words::parse_card(l, a, Some(Gram::fem()))?;
+                let whole = words::parse_card(l, a, Some(feminine))?;
                 let (t, name) = b
                     .rsplit_once(' ')
                     .ok_or_else(|| Fault::format(crate::tr().decimal_scale_missing()))?;
-                let f = words::parse_card(l, t, Some(Gram::fem()))?;
+                let f = words::parse_card(l, t, Some(feminine))?;
                 let stem = name
-                    .strip_suffix("ая")
-                    .or_else(|| name.strip_suffix("ых"))
+                    .strip_suffix(endings[0])
+                    .or_else(|| name.strip_suffix(endings[1]))
                     .ok_or_else(|| Fault::format(crate::tr().decimal_scale()))?;
                 let places = POWERS
                     .iter()
@@ -86,7 +129,7 @@ pub(crate) fn read(l: Locale, text: &str, mode: Mode, by_digit: bool) -> Res<Num
                     Mode::Source,
                     false,
                 )?;
-                if words::normalize(l, &speak(l, &n, false, Gram::default())?) != text {
+                if words::normalize(l, &speak(l, &n, false, gram)?) != text {
                     return Err(Fault::format(crate::tr().decimal_agreement()));
                 }
                 n.apply(mode);
@@ -105,7 +148,7 @@ pub(crate) fn read(l: Locale, text: &str, mode: Mode, by_digit: bool) -> Res<Num
             let whole = if by_digit {
                 words::parse_digits(l, whole, false)?
             } else {
-                words::parse_card(l, whole, Some(Gram::default()))?
+                words::parse_card(l, whole, Some(gram))?
             };
             let f = words::parse_digits(l, tail, false)?;
             return Number::parse(&format!("{sign}{whole}{sep}{f}"), l, mode, false);
@@ -114,7 +157,7 @@ pub(crate) fn read(l: Locale, text: &str, mode: Mode, by_digit: bool) -> Res<Num
     let whole = if by_digit {
         words::parse_digits(l, s, false)?
     } else {
-        words::parse_card(l, s, Some(Gram::default()))?
+        words::parse_card(l, s, Some(gram))?
     };
     Number::parse(&format!("{sign}{whole}"), l, mode, true)
 }

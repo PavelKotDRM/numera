@@ -1,0 +1,51 @@
+[
+  {
+    "name": "Пример цеха · Workshop · 车间示例",
+    "enabled": true,
+    "entries": [
+      {
+        "key": "ОТК",
+        "kind": "term",
+        "ru": "отдел технического контроля",
+        "en": "quality control department",
+        "zh": "质量控制部"
+      },
+      {
+        "key": "ВП",
+        "kind": "marking",
+        "ru": "выключатель путевой",
+        "en": "limit switch",
+        "zh": "行程开关"
+      },
+      {
+        "key": "М",
+        "kind": "marking",
+        "ru": "модификация",
+        "en": "modification",
+        "zh": "改型"
+      },
+      {
+        "key": "РД{1}-{2}К{3}",
+        "kind": "pattern",
+        "ru": "реле давления серии {1}, исполнение {2}, класс {3}",
+        "en": "series {1} pressure switch, variant {2}, class {3}",
+        "zh": "{1} 系列压力开关，{2} 型，{3} 级"
+      },
+      {
+        "key": "сб.ед.",
+        "kind": "unit",
+        "ru": "сборочная единица",
+        "en": "assembly",
+        "zh": "个组件",
+        "forms": {
+          "gender": "feminine",
+          "ru_few": "сборочные единицы",
+          "ru_many": "сборочных единиц",
+          "ru_decimal": "сборочной единицы",
+          "ru_accusative": "сборочную единицу",
+          "en_plural": "assemblies"
+        }
+      }
+    ]
+  }
+]

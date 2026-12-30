@@ -20,6 +20,16 @@ fn denom(s: &str) -> Res<u32> {
 
 fn from_digits(s: &str, mixed: bool, l: Locale) -> Res<Fraction> {
     let (sign, body) = split_sign(s);
+    if let Some(c) = body.chars().last()
+        && let Some((n, d)) = crate::expression::vulgar_fraction(c)
+    {
+        let w = body[..body.len() - c.len_utf8()].trim_end();
+        if mixed == w.is_empty() {
+            return Err(Fault::format(crate::tr().fraction_example()));
+        }
+        let sep = if mixed { " " } else { "" };
+        return from_digits(&format!("{sign}{w}{sep}{n}/{d}"), mixed, l);
+    }
     let (w, f) = if mixed {
         let (w, f) = body
             .rsplit_once(' ')
@@ -155,6 +165,35 @@ fn connector(l: Locale, w: &str) -> Res<&'static str> {
             l.regional()?.mixed
         },
     )
+}
+
+/// A standalone computed fraction can use the language's short reading if
+/// the same grammar identifies both parts unambiguously.
+pub(crate) fn short_reading(
+    l: Locale,
+    n: &str,
+    denominator: &str,
+    negative: bool,
+) -> Option<String> {
+    let d = denom(denominator).ok()?;
+    if n.parse::<u32>().ok()? >= d {
+        return None;
+    }
+    let body = speak_parts(l, n, d, false).ok()?;
+    let sign = if negative { "-" } else { "" };
+    let text = l.join(&[words::sign(l, sign), &body]);
+    let (s, num, den) = read_simple(l, &text)?;
+    (s == sign && num == n && den == d).then_some(text)
+}
+
+pub(crate) fn read_simple(l: Locale, text: &str) -> Option<(&'static str, String, u32)> {
+    // This is a fallback for short standalone expressions only. Compound
+    // mathematical phrases use explicit fraction delimiters at every depth.
+    if text.len() > 256 {
+        return None;
+    }
+    let f = from_words(text, false, l, Mode::Source).ok()?;
+    Some((f.sign, f.numerator, f.denominator))
 }
 
 fn from_words(text: &str, mixed: bool, l: Locale, mode: Mode) -> Res<Fraction> {

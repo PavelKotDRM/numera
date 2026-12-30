@@ -32,19 +32,66 @@ names!(#[derive(Default)] Kind {
     #[default] Integer => "integer", Decimal => "decimal", Ordinal => "ordinal", Fraction => "fraction",
     MixedFraction => "mixed_fraction", Percent => "percent", Ratio => "ratio", Power => "power",
     Scientific => "scientific", Date => "date", Time => "time", Currency => "currency", Unit => "unit",
-    Code => "code", Identifier => "identifier", Expression => "expression",
+    Code => "code", Text => "text", Marking => "marking", Identifier => "identifier", Expression => "expression",
 });
+names!(
+    /// Task groups for navigation. The request's kind determines its section.
+    Section {
+        Text => "text", Markings => "markings", Numbers => "numbers",
+        Measurements => "measurements", Calendar => "calendar",
+        Codes => "codes", Mathematics => "mathematics",
+    }
+);
+
+impl Section {
+    /// Input types in display order. The first is the default for this section.
+    pub const fn kinds(self) -> &'static [Kind] {
+        use Kind::*;
+        match self {
+            Self::Text => &[Text],
+            Self::Markings => &[Marking],
+            Self::Numbers => &[
+                Integer,
+                Decimal,
+                Ordinal,
+                Fraction,
+                MixedFraction,
+                Ratio,
+                Power,
+                Scientific,
+            ],
+            Self::Measurements => &[Unit, Currency, Percent],
+            Self::Calendar => &[Date, Time],
+            Self::Codes => &[Code],
+            Self::Mathematics => &[Expression, Identifier],
+        }
+    }
+}
 names!(#[derive(Default)] Form {
     #[default] Words => "words", Ordinal => "ordinal", Collective => "collective", Mixed => "mixed",
     Digits => "digits", Numeric => "numeric", Evaluate => "evaluate",
-    Latex => "latex", Mathml => "mathml",
+    Latex => "latex", Mathml => "mathml", Unicode => "unicode", ContentMathml => "content_mathml",
 });
 names!(#[derive(Default)] Mode { #[default] Source => "source", Value => "value" });
 names!(#[derive(Default)] Direction { #[default] Render => "render", Parse => "parse" });
-names!(Syntax { Latex => "latex", Mathml => "mathml", Text => "text" });
+names!(Syntax { Latex => "latex", Mathml => "mathml", Unicode => "unicode", Text => "text", ContentMathml => "content_mathml" });
+
+impl Syntax {
+    pub const fn xml(self) -> bool {
+        matches!(self, Self::Mathml | Self::ContentMathml)
+    }
+}
 
 impl Kind {
-    /// Classes with dedicated LaTeX and Presentation MathML grammars.
+    pub fn section(self) -> Section {
+        Section::ALL
+            .iter()
+            .copied()
+            .find(|s| s.kinds().contains(&self))
+            .expect("each kind belongs to one section")
+    }
+
+    /// Classes with dedicated LaTeX, MathML and Unicode grammars.
     pub const fn supports_notation(self) -> bool {
         matches!(
             self,
@@ -67,16 +114,23 @@ impl Form {
         match self {
             Self::Latex => Some(Syntax::Latex),
             Self::Mathml => Some(Syntax::Mathml),
+            Self::ContentMathml => Some(Syntax::ContentMathml),
+            Self::Unicode => Some(Syntax::Unicode),
             _ => None,
         }
     }
 }
 
-/// Two representations of the same parsed value or expression.
+/// Interoperable representations of the same parsed value or expression.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Notation {
     pub latex: String,
     pub mathml: String,
+    /// Semantic MathML, independent of the presentation in 'mathml'.
+    #[serde(default)]
+    pub content_mathml: String,
+    #[serde(default)]
+    pub unicode: String,
 }
 names!(ErrorCode {
     InvalidFormat => "invalid_format", Conflict => "context_conflict", InvalidContext => "invalid_context",
@@ -329,6 +383,11 @@ pub struct Request {
     #[serde(default, deserialize_with = "context_unique")]
     #[schemars(with = "Context")]
     pub context: Context,
+    /// Local to this request. A nonempty list takes precedence over any
+    /// dictionaries configured by the caller. Never included in the answer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(max = 64))]
+    pub dictionaries: Vec<crate::UserDictionary>,
 }
 
 impl Request {
@@ -361,6 +420,7 @@ impl Request {
             syntax: options.syntax,
             float: options.float,
             context,
+            dictionaries: Vec::new(),
         }
     }
 }
@@ -402,6 +462,17 @@ pub struct FieldRequest {
     pub examples: Vec<String>,
 }
 
+/// A separate presentation of a computed answer. The top-level tree and
+/// notation continue to describe the input, even during evaluation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Evaluation {
+    pub approximate: bool,
+    pub ast: Expr,
+    pub notation: Notation,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Output {
     pub text: String,
@@ -411,6 +482,8 @@ pub struct Output {
     pub ast: Option<Expr>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notation: Option<Notation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evaluation: Option<Evaluation>,
     pub alternatives: Vec<Alternative>,
     pub applied_context: Context,
     pub rules: Vec<String>,

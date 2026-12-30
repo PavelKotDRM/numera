@@ -15,6 +15,22 @@ pub const CURRENCY_PLACES: usize = 2;
 pub const IDENTIFIER_CHARS: usize = 32;
 pub const FIELDS: usize = 16;
 pub const FIELD_BYTES: usize = 128;
+pub const DICTIONARIES: usize = 64;
+pub const DICTIONARY_ENTRIES: usize = 4096;
+pub const DICTIONARY_BYTES: usize = 2 * 1024 * 1024;
+pub const READING_BYTES: usize = 512;
+pub const MACRO_BYTES: usize = 8192;
+pub const MACRO_DEFINITIONS: usize = 128;
+pub const MACRO_EXPANSIONS: usize = 1024;
+pub const MACRO_TOKENS: usize = 16_384;
+pub const MACRO_DEPTH: usize = 48;
+pub fn field_bytes(key: &str) -> usize {
+    if key == "macros" {
+        MACRO_BYTES
+    } else {
+        FIELD_BYTES
+    }
+}
 pub const TOKENS: usize = 512;
 pub const NODES: usize = 256;
 pub const DEPTH: usize = 32;
@@ -29,6 +45,9 @@ pub const RATE_WINDOW: Duration = Duration::from_secs(60);
 pub const IN_FLIGHT: usize = 8;
 pub const EXPONENT: u32 = 32;
 pub const COMPONENT_BITS: u64 = 4096;
+pub const EVALUATION_STEPS: usize = 100_000;
+pub const ITERATIONS: usize = 10_000;
+pub const SYMBOLIC_NODES: usize = 512;
 
 /// Significant integer digits for named scales in the active dictionary.
 pub const fn word_digits(l: Locale) -> usize {
@@ -40,7 +59,7 @@ pub(crate) fn catalog() -> serde_json::Value {
         .iter()
         .map(|&l| (l.as_str(), word_digits(l)))
         .collect();
-    serde_json::json!({
+    let mut limits = serde_json::json!({
         "input_bytes":INPUT_BYTES, "formula_bytes":FORMULA_BYTES,
         "mathml_bytes":INPUT_BYTES, "xml_nodes":XML_NODES, "xml_depth":XML_DEPTH,
         "digits":DIGITS, "identifier_chars":IDENTIFIER_CHARS,
@@ -48,13 +67,22 @@ pub(crate) fn catalog() -> serde_json::Value {
         "ru_ordinal":RU_ORDINAL, "float_places":FLOAT_PLACES, "currency_places":CURRENCY_PLACES,
         "denominator":DENOMINATOR, "exponent_digits":EXPONENT_DIGITS,
         "context_fields":FIELDS,"context_bytes":FIELD_BYTES, "tokens":TOKENS,
+        "macro_bytes":MACRO_BYTES, "macro_definitions":MACRO_DEFINITIONS,
+        "macro_expansions":MACRO_EXPANSIONS, "macro_tokens":MACRO_TOKENS, "macro_depth":MACRO_DEPTH,
         "nodes":NODES, "depth":DEPTH, "variants":VARIANTS,
         "working_bytes":WORKING_BYTES, "time_ms":REQUEST_TIME.as_millis(),
         "request_bytes":REQUEST_BYTES, "response_bytes":RESPONSE_BYTES,
         "http_time_ms":HTTP_TIME.as_millis(), "rate":RATE,
         "rate_window_seconds":RATE_WINDOW.as_secs(), "concurrency":IN_FLIGHT,
-        "evaluation_exponent":EXPONENT,"component_bits":COMPONENT_BITS
-    })
+        "evaluation_exponent":EXPONENT,"component_bits":COMPONENT_BITS,
+        "evaluation_steps":EVALUATION_STEPS,"iterations":ITERATIONS,
+        "derivative_order":DEPTH,"symbolic_nodes":SYMBOLIC_NODES
+    });
+    limits["dictionaries"] = DICTIONARIES.into();
+    limits["dictionary_entries"] = DICTIONARY_ENTRIES.into();
+    limits["dictionary_bytes"] = DICTIONARY_BYTES.into();
+    limits["reading_bytes"] = READING_BYTES.into();
+    limits
 }
 
 /// Count the serialized bytes without building a second copy of the response.

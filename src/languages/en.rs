@@ -44,6 +44,7 @@ pub(super) static PACK: Pack = Pack {
         normalize: |s| s.to_lowercase().replace("double u", "double-u"),
     },
     math: Math {
+        terms: math::EN,
         plus: "plus",
         minus: "minus",
         multiply: "times",
@@ -104,6 +105,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Currency => "two dollars and five cents",
             Unit => "ninety kilometers per hour",
             Code => "zero zero seven",
+            Text | Marking => unreachable!("forward only"),
             Identifier => "ex two",
             Expression => "ex plus two",
         };
@@ -123,6 +125,8 @@ fn example(kind: Kind, direction: Direction) -> Word {
         Currency => "$1,250.45",
         Unit => "90 km/h",
         Code => "007",
+        Text => "α=30°",
+        Marking => "VP14-12M2",
         Identifier => "x_2",
         Expression => r"\frac{x^{2}+1}{2}",
     }

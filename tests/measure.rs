@@ -15,7 +15,19 @@ fn units_and_money_both_ways() {
                 continue;
             }
             let field = context_fields(kind, l, Form::Words).remove(0);
-            for name in field.allowed {
+            // Unit expressions are open-ended. Keep the original regression
+            // matrix explicit even when the schema offers an editable field.
+            let names = if kind == Kind::Unit {
+                [
+                    "m", "km", "cm", "mm", "kg", "g", "L", "s", "min", "h", "°C", "m²", "m³",
+                    "km/h", "m/s", "m/s²", "kg/m³",
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            } else {
+                field.allowed
+            };
+            for name in names {
                 for n in [
                     "0", "-1", "1", "2", "4", "5", "11", "21", "31.50", "-2.05", "0.00", "+02.01",
                     "12.02", "1234.99",

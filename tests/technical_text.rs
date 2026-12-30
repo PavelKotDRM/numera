@@ -1,0 +1,509 @@
+use numera::*;
+
+fn run(q: &Request) -> Box<Output> {
+    let output = convert(q).unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
+    let Outcome::Complete(out) = output else {
+        panic!("{q:?}: {output:?}")
+    };
+    out
+}
+
+fn read(s: &str, l: Locale) -> String {
+    run(&Request::new(s, l, Kind::Text)).text
+}
+
+fn model(s: &str, l: Locale) -> String {
+    let out = run(&Request::new(s, l, Kind::Marking));
+    assert_eq!(out.source, s);
+    assert_eq!(out.value, s);
+    assert!(out.notation.is_none());
+    out.text
+}
+
+#[test]
+fn model_boundaries_are_not_arithmetic() {
+    for s in [
+        "ВП14-12М2",
+        "ВП14‑12М2",
+        "ВП14−12М2",
+        "ВП14–12М2",
+        "ВП14_12М2",
+        "ВП１４-１２М２",
+    ] {
+        for (l, w) in [
+            (Locale::Ru, "ВП четырнадцать двенадцать М два"),
+            (Locale::En, "ВП fourteen twelve М two"),
+            (Locale::Zh, "ВП 十四 十二 М 二"),
+        ] {
+            let out = run(&Request::new(s, l, Kind::Marking));
+            assert_eq!(out.text, w, "{l} {s}");
+            assert!(out.notation.is_none());
+        }
+    }
+    for (s, w) in [
+        ("МТЗ-82", "МТЗ восемьдесят два"),
+        ("X007β12", "X ноль ноль семь бета двенадцать"),
+        ("ТУ-103А2", "ТУ сто три А два"),
+        ("Δ12γ03", "дельта двенадцать гамма ноль три"),
+        (
+            "КМ-14β3, μ=0,5 и 20 мкм.",
+            "КМ четырнадцать бета три, мю=ноль целых пять десятых и двадцать микрометров.",
+        ),
+        ("Серия 3М-42Б7", "Серия три М сорок два Б семь"),
+        ("R1C2", "R один C два"),
+        ("ДТ-12/24α", "ДТ двенадцать дробь двадцать четыре альфа"),
+        (
+            "ГП-24-УХЛ4,5",
+            "ГП двадцать четыре УХЛ четыре целых пять десятых",
+        ),
+        (
+            "R₁, β₂, 𝛼12, Ω12, ϑ3",
+            "R один, бета два, альфа двенадцать, омега двенадцать, тета три",
+        ),
+    ] {
+        assert_eq!(model(s, Locale::Ru), w, "{s}");
+    }
+}
+
+#[test]
+fn field_dots_and_spaces_preserve_nearby_quantities_and_stops() {
+    for (s, expected) in [
+        ("ВП 14-12", "ВП четырнадцать двенадцать"),
+        ("ВП 14 - 12", "ВП четырнадцать двенадцать"),
+        ("ВП14 - 12", "ВП четырнадцать двенадцать"),
+        ("ВП - 14", "ВП четырнадцать"),
+        ("ВП 14 М 2", "ВП четырнадцать М два"),
+        ("ВП 14 12 М2", "ВП четырнадцать двенадцать М два"),
+        (
+            "ВП 14-12 220В",
+            "ВП четырнадцать двенадцать двести двадцать вольт",
+        ),
+        (
+            "ГОСТ 2.105-2019",
+            "ГОСТ два сто пять две тысячи девятнадцать",
+        ),
+        (
+            "ГОСТ Р 7.0.100-2018.",
+            "ГОСТ Р семь ноль сто две тысячи восемнадцать.",
+        ),
+        (
+            "ГОСТ 12.1.005-88",
+            "ГОСТ двенадцать один ноль ноль пять восемьдесят восемь",
+        ),
+        ("КТ.01 20 В", "КТ ноль один двадцать вольт"),
+        ("Модель Mk.14-007", "Модель Mk четырнадцать ноль ноль семь"),
+        ("K1.2.3", "K один два три"),
+        ("TX-1.25M", "TX одна целая двадцать пять сотых M"),
+        (
+            "A1.B2-C3, α=30°.",
+            "A один B два C три, альфа равна тридцати градусам.",
+        ),
+    ] {
+        assert_eq!(model(s, Locale::Ru), expected, "{s}");
+    }
+    assert_eq!(
+        model("Mk.14-007.", Locale::En),
+        "Mk fourteen zero zero seven."
+    );
+    assert_eq!(model("K1.2.3", Locale::Zh), "K 一 二 三");
+}
+
+#[test]
+fn mixed_prose_keeps_layout_and_resolves_symbols_by_context() {
+    for (s, w) in [
+        (
+            " ВП14-12М2,\t220 В, 50 Гц.\r\nα=30°.\n",
+            " ВП четырнадцать двенадцать М два,\tдвести двадцать вольт, пятьдесят герц.\r\nальфа равна тридцати градусам.\n",
+        ),
+        (
+            "Масса 500 г. Выпуск в 2025 г.",
+            "Масса пятьсот граммов. Выпуск в две тысячи двадцать пятом году.",
+        ),
+        (
+            "45°30′15″",
+            "сорок пять градусов тридцать угловых минут пятнадцать угловых секунд",
+        ),
+        ("230 В/50 Гц", "двести тридцать вольт/пятьдесят герц"),
+        (
+            "2 тыс. руб. и 5 млн руб.",
+            "две тысячи рублей и пять миллионов рублей.",
+        ),
+        ("2 шт., 3 кг.", "две штуки, три килограмма."),
+        (
+            "−20 °C, 0,5 л и 2 м²",
+            "минус двадцать градусов Цельсия, ноль целых пять десятых литра и два квадратных метра",
+        ),
+        ("Длина 2 м и 3 см.", "Длина два метра и три сантиметра."),
+        (
+            "Ω12, 12 Ω и 12 мкА",
+            "омега двенадцать, двенадцать ом и двенадцать микроампер",
+        ),
+        (
+            "Буквы Φ φ ϕ Σ ς ϵ Π θ ϑ Ρ ϱ µ Δ ∆",
+            "Буквы фи фи фи сигма сигма эпсилон пи тета тета ро ро мю дельта дельта",
+        ),
+        ("км/ч", "километр в час"),
+        ("м^2", "квадратный метр"),
+        ("MΩ", "мегаом"),
+        ("Ω", "омега"),
+        (
+            "Обычный текст без изменений.",
+            "Обычный текст без изменений.",
+        ),
+    ] {
+        assert_eq!(model(s, Locale::Ru), w, "{s}");
+    }
+    assert_eq!(
+        model("Unit X12β3, 5 kg, 2 µF.", Locale::En),
+        "Unit X twelve beta three, five kilograms, two microfarads."
+    );
+    assert_eq!(
+        read("功率为12千瓦，电压为220V。", Locale::Zh),
+        "功率为十二千瓦，电压为二百二十伏特。"
+    );
+    assert_eq!(
+        read("5 kg / 5 кг / 5 千克", Locale::Zh),
+        "五千克 / 五千克 / 五千克"
+    );
+    assert_eq!(
+        read("5 kg / 5 кг / 5 千克", Locale::En),
+        "five kilograms / five kilograms / five kilograms"
+    );
+}
+
+#[test]
+fn all_modern_greek_letters_and_variants_work_in_codes() {
+    let names = "альфа бета гамма дельта эпсилон дзета эта тета йота каппа лямбда мю ню кси омикрон пи ро сигма тау ипсилон фи хи пси омега";
+    for (c, name) in "αβγδεζηθικλμνξοπρστυφχψω".chars().zip(names.split(' '))
+    {
+        let upper = c.to_uppercase().next().unwrap();
+        let symbol = format!("B{upper}31{c}14");
+        assert_eq!(
+            model(&symbol, Locale::Ru),
+            format!("B {name} тридцать один {name} четырнадцать")
+        );
+        for l in [Locale::En, Locale::Zh] {
+            let a = model(&symbol, l);
+            assert!(!a.contains([upper, c, '1', '4', '3']));
+            assert_eq!(
+                a.split_whitespace().nth(1),
+                Some(read(&c.to_string(), l).as_str())
+            );
+        }
+    }
+}
+
+#[test]
+fn scientific_e_requires_a_measurement_in_prose() {
+    assert_eq!(
+        model("Модель 3E12 серии А", Locale::Ru),
+        "Модель три E двенадцать серии А"
+    );
+    assert_eq!(
+        read("Питание 2E3 В.", Locale::Ru),
+        "Питание две тысячи вольт."
+    );
+    assert_eq!(
+        model("Model 3E12345", Locale::En),
+        "Model three E twelve thousand three hundred forty-five"
+    );
+    let mut q = Request::new("0.25e3", Locale::Ru, Kind::Unit);
+    q.context.insert("unit".into(), "mA".into());
+    assert_eq!(run(&q).value, "250 mA");
+}
+
+#[test]
+fn longest_abbreviations_and_separated_markings() {
+    for s in [
+        "ВП 14 - 12 М2",
+        "ВП14 - 12М2",
+        "ВП - 14 - 12 М 2",
+        "ВП-14-12М2",
+        "ВП 14-12 М2",
+    ] {
+        assert_eq!(
+            model(s, Locale::Ru),
+            "ВП четырнадцать двенадцать М два",
+            "{s}"
+        );
+    }
+    for (s, w) in [
+        (
+            "Расход 5 л/100 км.",
+            "Расход пять литров на сто километров.",
+        ),
+        (
+            "Давление 760 мм. рт. ст.",
+            "Давление семьсот шестьдесят миллиметров ртутного столба.",
+        ),
+        ("2 шт., 2 шт. Склад", "две штуки, две штуки. Склад"),
+        ("Модели Ω2 и Ω3", "Модели омега два и омега три"),
+        ("5 10³ шт.", "пять тысяч штук."),
+        ("2 кВт·ч/100 км", "два киловатт-часа на сто километров"),
+    ] {
+        assert_eq!(model(s, Locale::Ru), w, "{s}");
+    }
+}
+
+#[test]
+fn numeric_codes_phones_and_mathematical_names_stay_distinct() {
+    let mut q = Request::new("14-12", Locale::Ru, Kind::Code);
+    assert_eq!(run(&q).text, "один четыре один два");
+    q.context.insert("purpose".into(), "marking".into());
+    assert_eq!(convert(&q).unwrap_err().code, ErrorCode::InvalidContext);
+    q.context.clear();
+    q.kind = Kind::Marking;
+    assert_eq!(run(&q).text, "четырнадцать двенадцать");
+    q.form = Form::Digits;
+    q.input = "А14-12Б".into();
+    assert_eq!(run(&q).text, "А один четыре один два Б");
+    q.kind = Kind::Code;
+    q.context.insert("purpose".into(), "phone".into());
+    assert!(convert(&q).is_err());
+    q.input = "+001-12".into();
+    assert_eq!(run(&q).value, "+00112");
+    let id = run(&Request::new("x_2", Locale::Ru, Kind::Identifier));
+    assert_eq!(id.text, "икс подчёркивание два");
+    assert!(id.notation.is_some());
+    let mut unparseable = Request::new("ВП14-12М2", Locale::Ru, Kind::Marking);
+    unparseable.direction = Direction::Parse;
+    assert_eq!(
+        convert(&unparseable).unwrap_err().code,
+        ErrorCode::Unsupported
+    );
+}
+
+#[test]
+fn spaced_models_dimensions_and_names() {
+    for (s, w) in [
+        ("ВП 14-12 М2", "ВП четырнадцать двенадцать М два"),
+        (
+            "Серия ВП 14-12М2, № 012",
+            "Серия ВП четырнадцать двенадцать М два, номер ноль двенадцать",
+        ),
+        ("ДЛИНА 10–12 мм", "ДЛИНА десять–двенадцать миллиметров"),
+        (
+            "2×3 м, 4x5см, 20х30х40 мм.",
+            "два на три метра, четыре на пять сантиметров, двадцать на тридцать на сорок миллиметров.",
+        ),
+        (
+            "Единицы: км, кг, см², м/с, кВт·ч.",
+            "Единицы: километр, килограмм, квадратный сантиметр, метр в секунду, киловатт-час.",
+        ),
+        (
+            "Номинал 4,7кОм ±5%.",
+            "Номинал четыре целых семь десятых килоома плюс-минус пять процентов.",
+        ),
+        (
+            "Ток (мА), ёмкость (μF).",
+            "Ток (миллиампер), ёмкость (микрофарад).",
+        ),
+        (
+            "Δ, Ω, μ, М2, Ω12, β₁.",
+            "дельта, омега, мю, М два, омега двенадцать, бета один.",
+        ),
+        ("X\\alpha12 и Q\\beta3", "X альфа двенадцать и Q бета три"),
+        (
+            "Маркировка R12, напряжение 220В/50Гц",
+            "Маркировка R двенадцать, напряжение двести двадцать вольт/пятьдесят герц",
+        ),
+        (
+            "В 2024 г. 1 ГВт и 6 МВт.",
+            "В две тысячи двадцать четвёртом году один гигаватт и шесть мегаватт.",
+        ),
+        ("10 W m^-2 K^-1.", "десять ватт на квадратный метр-кельвин."),
+        (
+            "От 1 до 2 с, от 2 до 3 м.",
+            "От одной до двух секунд, от двух до трёх метров.",
+        ),
+        (
+            "до 21 кВт·ч и около 11 кг.",
+            "до двадцати одного киловатт-часа и около одиннадцати килограммов.",
+        ),
+        (
+            "от 1,1 до 3,5 мм",
+            "от одной целой одной десятой до трёх целых пяти десятых миллиметра",
+        ),
+        ("Через 1 мин. за 1 с.", "Через одну минуту за одну секунду."),
+    ] {
+        assert_eq!(model(s, Locale::Ru), w, "{s}");
+    }
+    assert_eq!(
+        model("№12, 4x5 mm, 3 mA, Δ13-42.", Locale::En),
+        "number twelve, four by five millimeters, three milliamperes, delta thirteen forty-two."
+    );
+    assert_eq!(
+        model("№12, 4x5 mm, 3 mA, Δ13-42.", Locale::Zh),
+        "编号十二, 四乘五毫米, 三毫安培, 德尔塔 十三 四十二."
+    );
+    assert_eq!(
+        read("12,5 кВт·ч ±2%", Locale::En),
+        "twelve point five kilowatt-hours plus or minus two percent"
+    );
+    assert_eq!(
+        read("12,5 кВт·ч ±2%", Locale::Zh),
+        "十二点五千瓦时 正负百分之二"
+    );
+    assert_eq!(
+        read("2.5 kW at 10 V in 5 s.", Locale::En),
+        "two point five kilowatts at ten volts in five seconds."
+    );
+    assert_eq!(
+        run(&Request::new("А 14 – 12 М 2", Locale::Ru, Kind::Marking)).text,
+        "А четырнадцать двенадцать М два"
+    );
+    assert_eq!(
+        run(&Request::new("Δ", Locale::Ru, Kind::Marking)).text,
+        "дельта"
+    );
+}
+
+#[test]
+fn exceeding_limits_cannot_partially_expand_a_number() {
+    for &l in Locale::ALL {
+        for (kind, input) in [
+            (Kind::Text, "1".repeat(1025)),
+            (Kind::Unit, format!("{} kg", "2".repeat(1025))),
+            (Kind::Marking, format!("A{}-B", "3".repeat(1025))),
+            (Kind::Text, format!("№{}.{}", "1".repeat(1023), "22")),
+        ] {
+            let req = Request::new(input, l, kind);
+            assert_eq!(
+                convert(&req).unwrap_err().field.as_deref(),
+                Some("digits"),
+                "{kind} {l}"
+            );
+        }
+    }
+}
+
+#[test]
+fn ordinary_text_is_independent_of_model_rules() {
+    for &l in Locale::ALL {
+        let mut d = UserDictionary::new("Factory");
+        d.entries.push(DictionaryEntry::new(
+            "ВП",
+            EntryKind::Marking,
+            "путь",
+            "path",
+            "路",
+        ));
+        d.entries.push(DictionaryEntry::new(
+            "РТ{1}",
+            EntryKind::Pattern,
+            "реле {1}",
+            "relay {1}",
+            "继电器{1}",
+        ));
+        let set = DictionarySet::compile(&[d]).unwrap();
+        for word in [
+            "ВП14-12М2",
+            "ВП14–12М2",
+            "РТ12",
+            "X007β12",
+            "R1C2",
+            "М2",
+            "Ω12",
+            "ВП",
+            "3М-42Б7",
+            "3E12",
+            "КТ.01",
+            "Mk.14-007",
+            "v.2",
+        ] {
+            let q = Request::new(word, l, Kind::Text);
+            let Outcome::Complete(a) = set.convert(&q).unwrap() else {
+                panic!()
+            };
+            assert_eq!(a.text, word, "{l} {word}");
+            assert_eq!(a, run(&q));
+            assert!(!a.rules.iter().any(|r| r.contains("marking")));
+        }
+        for kind in [Kind::Code, Kind::Identifier] {
+            let q = Request::new("ВП14-12М2", l, kind);
+            assert!(set.convert(&q).is_err());
+        }
+        assert!(forms(Kind::Marking, l, Direction::Parse).is_empty());
+        assert_eq!(
+            forms(Kind::Marking, l, Direction::Render),
+            [Form::Words, Form::Digits]
+        );
+        assert_eq!(
+            context_fields(Kind::Code, l, Form::Words)[0].allowed,
+            ["code", "phone"]
+        );
+    }
+    assert_eq!(
+        read("Двигатель ВП14-12М2, 220 В, α=30°.", Locale::Ru),
+        "Двигатель ВП14-12М2, двести двадцать вольт, альфа равна тридцати градусам."
+    );
+    assert_eq!(
+        read("КМ-14β3, μ=0,5 и 20 мкм.", Locale::Ru),
+        "КМ-14β3, мю=ноль целых пять десятых и двадцать микрометров."
+    );
+    assert_eq!(
+        read("X007β12, 12 Ω и β-излучение.", Locale::Ru),
+        "X007β12, двенадцать ом и бета-излучение."
+    );
+}
+
+#[test]
+fn ordinary_measurements_work_in_both_readers() {
+    for (s, w) in [
+        (
+            "50 Гц. α=30°.",
+            "пятьдесят герц. альфа равна тридцати градусам.",
+        ),
+        (
+            "50 Гц.\t\\alpha=30^\\circ.",
+            "пятьдесят герц.\tальфа равна тридцати градусам.",
+        ),
+        (
+            "В 2025 г.\nна складе 2 шт.",
+            "В две тысячи двадцать пятом году.\nна складе две штуки.",
+        ),
+        ("5км-10км", "пять километров-десять километров"),
+        ("ДЛИНА 10–12 мм", "ДЛИНА десять–двенадцать миллиметров"),
+        (
+            "Ток (мА), площадь (см²).",
+            "Ток (миллиампер), площадь (квадратный сантиметр).",
+        ),
+        ("220В/50Гц", "двести двадцать вольт/пятьдесят герц"),
+        (
+            "ПИТАНИЕ 220В/50Гц",
+            "ПИТАНИЕ двести двадцать вольт/пятьдесят герц",
+        ),
+        (
+            "ПИТАНИЕ 220 В/50Гц",
+            "ПИТАНИЕ двести двадцать вольт/пятьдесят герц",
+        ),
+        (
+            "ПИТАНИЕ 380В 50Гц",
+            "ПИТАНИЕ триста восемьдесят вольт пятьдесят герц",
+        ),
+        (
+            "ПИТАНИЕ 380 В 50Гц",
+            "ПИТАНИЕ триста восемьдесят вольт пятьдесят герц",
+        ),
+        (
+            "4x5см, 20х30х40 мм.",
+            "четыре на пять сантиметров, двадцать на тридцать на сорок миллиметров.",
+        ),
+        (
+            "Масса 500 г. Выпуск в 2025 г.",
+            "Масса пятьсот граммов. Выпуск в две тысячи двадцать пятом году.",
+        ),
+        (
+            "От 1 до 2 с, от 2 до 3 м.",
+            "От одной до двух секунд, от двух до трёх метров.",
+        ),
+        (
+            "Расход 5 л/100 км.",
+            "Расход пять литров на сто километров.",
+        ),
+        ("Через 1 мин. за 1 с.", "Через одну минуту за одну секунду."),
+    ] {
+        assert_eq!(read(s, Locale::Ru), w, "{s}");
+        assert_eq!(model(s, Locale::Ru), w, "{s}");
+    }
+}

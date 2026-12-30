@@ -121,7 +121,7 @@ def binary_files(triple, static_crt):
     host = OUT / "release" / ("numera.exe" if "windows" in HOST else "numera")
     if triple == HOST:
         host = build / ("numera" + suffix)
-    data = files("README.md", "LICENSE", "CHANGELOG.md", "Docs/*.md", "examples/queries.jsonl")
+    data = files("README.md", "LICENSE", "CHANGELOG.md", "Docs/*.md", "Docs/examples.html", "Docs/units.html", "examples/*.jsonl", "examples/dictionaries.json")
     for name in BINS:
         exe = (build / (name + suffix)).read_bytes()
         if "windows" in triple:
@@ -152,8 +152,8 @@ def package(target, static_crt=False):
     base = f"Numera-{VERSION}-{platform}"
     data = (files("Cargo.toml", "Cargo.lock", ".gitignore", "LICENSE", "build.rs", "*.md", "Docs/*.md",
                   ".github/**/*.yml", "locales/*.lang", "build_support/*.rs",
-                  "examples/*.rs", "examples/*.jsonl", "src/**/*.rs", "tests/**/*.rs",
-                  "tests/*.proptest-regressions", "tests/fixtures/*.tsv", "scripts/*.py")
+                  "examples/*.rs", "examples/*.html", "Docs/examples.html", "Docs/units.html", "examples/*.jsonl", "examples/dictionaries.json", "src/**/*.rs", "tests/**/*.rs",
+                  "src/**/*.tsv", "tests/*.proptest-regressions", "tests/fixtures/*.tsv", "scripts/*.py", "scripts/*.ps1")
             if source else binary_files(target, static_crt))
     assert all(name in data for name in ("README.md", "LICENSE", "Docs/api-v1.md", "Docs/acceptance.md"))
     data["SHA256SUMS.txt"] = "".join(f"{sha256(b).hexdigest()}  {n}\n" for n, b in sorted(data.items())).encode()

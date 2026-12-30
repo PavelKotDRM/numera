@@ -32,6 +32,7 @@ pub(super) static PACK: Pack = Pack {
         normalize: str::to_lowercase,
     },
     math: Math {
+        terms: &[],
         plus: "sum",
         minus: "sub",
         multiply: "mul",

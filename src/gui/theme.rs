@@ -109,10 +109,37 @@ pub fn install(ctx: &Context) {
             dest.insert(0, name.into());
         }
     }
+    // Keep an installed mathematical typeface in every fallback chain.
+    // Windows ships Cambria Math as the second face in the Cambria collection.
+    if let Some((mut data, index)) = [
+        (r"C:\Windows\Fonts\cambria.ttc", 1),
+        (r"C:\Windows\Fonts\seguisym.ttf", 0),
+        ("/usr/share/fonts/truetype/dejavu/DejaVuMathTeXGyre.ttf", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansMath-Regular.ttf", 0),
+        ("/System/Library/Fonts/Supplemental/STIXGeneral.otf", 0),
+    ]
+    .into_iter()
+    .find_map(|(path, i)| {
+        std::fs::read(path)
+            .ok()
+            .map(|bytes| (FontData::from_owned(bytes), i))
+    }) {
+        data.index = index;
+        let key = "Numera Symbols";
+        fonts.font_data.insert(key.into(), data.into());
+        family.push(key.into());
+        bold.push(key.into());
+        fonts
+            .families
+            .entry(FontFamily::Monospace)
+            .or_default()
+            .push(key.into());
+    }
     for (name, paths) in [
         (
             "math",
             [
+                r"C:\Windows\Fonts\cambria.ttc",
                 r"C:\Windows\Fonts\times.ttf",
                 "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf",
@@ -121,6 +148,7 @@ pub fn install(ctx: &Context) {
         (
             "math_italic",
             [
+                r"C:\Windows\Fonts\cambriai.ttf",
                 r"C:\Windows\Fonts\timesi.ttf",
                 "/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",

@@ -1,23 +1,66 @@
 # Numera
 
-Numera reads numbers and mathematical expressions in Russian, US English and Simplified Chinese. It also recovers values from supported spoken forms. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
+Numera reads, converts and evaluates mathematical expressions written in LaTeX, Presentation MathML, Content MathML or Unicode. It reads numbers and formulas in Russian, US English and Simplified Chinese, and recovers expressions from their written readings. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
 
-Package `0.2.0` uses rules `1.1.0`. The [working catalog](Docs/catalog-v1.md) defines the grammar, vocabulary and ranges for review.
+Package `0.6.0` uses rules `1.5.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
 
 ## Open the desktop app
 
 Extract the archive and run **`numera-gui.exe`** on Windows or **`numera-gui`** on Linux and macOS. The portable Windows x64 package includes the C runtime. To start from source, run `cargo run --locked --release --bin numera-gui`. The desktop app runs independently of the HTTP service.
 
-1. The editor opens on `\frac{x^{2}+1}{2}`. Choose **LaTeX** or **MathML** to convert the current formula. The result pane shows a native preview and the reading. **Text** accepts plain notation such as `sqrt(x^2+1)`.
-2. Select **To words** or **From words**, a reading language and a type. Try `12,50`, `3/4` or `90 km/h`. More examples appear below the editor and in **Help**.
+The app opens on **Text** with `α=30°`. Choose a task in the top row. Each input type keeps its draft, reading language and settings until the window closes. Choosing a sample replaces that type's draft.
+
+| Task | Режим | 模式 | Request `kind` |
+| --- | --- | --- | --- |
+| Text | Текст | 文本 | `text` |
+| Markings | Маркировки | 型号与标识 | `marking` |
+| Numbers | Числа | 数字 | `integer`, `decimal`, `ordinal`, `fraction`, `mixed_fraction`, `ratio`, `power`, `scientific` |
+| Quantities | Величины | 量值 | `unit`, `currency`, `percent` |
+| Date & time | Дата и время | 日期和时间 | `date`, `time` |
+| Codes | Коды | 编号和电话 | `code` with a code or phone purpose |
+| Formulas | Формулы | 公式 | `expression`, `identifier` |
+
+1. Select the reading language and, where available, **To words** or **From words**. In **Numbers** try `12,50` or `3/4`. In **Quantities** enter `90 km/h` or open **Unit dictionary**.
+2. **Formulas** opens on `\frac{x^{2}+1}{2}`. Choose **LaTeX**, **MathML**, **Content** or **Unicode** to convert the current formula. **Plain** accepts ordinary notation such as `sqrt(x^2+1)`. Open **All formulas** below the editor to load a typeset example with its definitions. The **Formats** tab includes macros and both standard and Strict Content MathML.
 3. **As written** keeps significant spelling details. **Value** normalizes them. Russian `12,50` can be read as “двенадцать целых пятьдесят сотых” or “двенадцать целых пять десятых” respectively.
 4. If the result asks for context, supply the missing fields and choose **Apply**. For Russian `4` in **Digits and letters**, dative and masculine produce `4-му`.
-5. **Copy** takes the main result. **LaTeX** and **MathML** under the result copy the corresponding markup. With **Evaluate**, Copy takes the exact answer while both markup buttons copy the formula. **Details** shows the value, rules, context and syntax tree.
+5. **Copy** takes the main result. **LaTeX**, **MathML**, **Content** and **Unicode** copy the selected notation. In **Evaluate**, choose **Formula** or **Answer** above the preview. Use **Copy reading** for the answer in words. The symbol ≈ marks a numerical approximation. **Details** shows the values, rules, context and syntax trees.
 6. The top menu controls the **interface language** independently of the reading language. Choose the **Dark**, **Light** or **System** theme there. The first launch follows the operating system where possible. Numera saves these preferences and keeps inputs, results and editing history in memory only.
 
 The **JSON** editor accepts complete requests, including `f32` and `f64` values. Try a line from [examples/queries.jsonl](examples/queries.jsonl). Changing direction reuses a compatible result. Switching back before editing restores the original request and spelling.
 
+## Measurements and technical text
+
+Use **Text** for prose, abbreviations, measurements and angles. It preserves mixed words like `ВП14-12М2`. Choose **Markings** for a model number or a whole nameplate. **Number groups** reads `14-12` as “fourteen twelve”. **Digit by digit** reads “one four one two”. **Codes** handles digits and phones. **Quantities** accepts an isolated unit or a quantity. The [offline dictionary](Docs/units.html) shows all names and example readings side by side. See the [Russian guide to measurements and markings](Docs/units-ru.md) for examples and the [lookup API](Docs/api-v1.md#unit-lookup) for integration.
+
+| Input | Русский | English | 中文 |
+| --- | --- | --- | --- |
+| `α=30°` | альфа равна тридцати градусам | alpha equals thirty degrees | 阿尔法等于三十度 |
+| `ВП14-12М2` | ВП четырнадцать двенадцать М два | ВП fourteen twelve М two | ВП 十四 十二 М 二 |
+| `2 кВт·ч` | два киловатт-часа | two kilowatt-hours | 两千瓦时 |
+| `5 Н·м⁻²` | пять ньютонов на квадратный метр | five newtons per square meter | 五牛顿每平方米 |
+| `2 µF` | два микрофарада | two microfarads | 两微法拉 |
+| `5 公里` | пять километров | five kilometers | 五千米 |
+
+Open **My dictionaries** in **Text**, **Markings** or **Quantities** to create, edit, test, enable and reorder local dictionaries. Each entry has Russian, English and Chinese readings. The [optional example](examples/dictionaries.json) covers a term, factory fields, a numbered template and a unit with grammatical forms. See [руководство по словарям](Docs/dictionaries-ru.md) and [the dictionary API](Docs/api-v1.md#user-dictionaries). Local dictionaries are saved separately from the request and do not travel with copied request JSON.
+
+Search the desktop dictionary by abbreviation, name in any of the three languages or OKEI code. The installed tables contain 2,505 entries and 14,384 input spellings, including explicit code forms. The engine can also read composed units. Conversion distinguishes `mA` from `MA`. To resolve collisions such as `pc`, set `context.unit` to `pcs` or `ОКЕИ:796` for pieces. Numeric values keep their original scale.
+
 ## Examples
+
+[Open the offline formula gallery](Docs/examples.html) for 30 examples. Choose a language and expand any card for the input, all four formats and the calculation settings. The gallery needs a browser with MathML support.
+
+$$
+\int_0^1 x^2\,\mathrm{d}x=\frac{1}{3}
+\qquad
+\frac{\partial^2}{\partial x\,\partial y}\left(x^2 y^3\right)=6xy^2
+\qquad
+\lim_{x\to0}\frac{\sin x}{x}=1
+$$
+
+Define a LaTeX command inline, for example `\newcommand{\sq}[1]{(#1)^2}\sq{3+4}`, or put the definition in **LaTeX macros** and use `\sq{3+4}` in the editor. **Evaluate** returns `49`. For the same calculation with semantic input, paste `<apply><power/><apply><plus/><cn>3</cn><cn>4</cn></apply><cn>2</cn></apply>` in **Content**. See the [API examples](Docs/api-v1.md#macros-and-semantic-input).
+
+To export Strict Content MathML, choose **Strict** under **Content MathML profile** in the context settings and copy **Content**. In the API, use `context.content_profile="strict"`. The default **Standard** profile preserves validated source markup in source mode. See [the two export profiles](Docs/notation-v1.md#content-export-profiles) for details.
 
 | Task | Input | Result |
 | --- | --- | --- |
@@ -31,8 +74,14 @@ The **JSON** editor accepts complete requests, including `f32` and `f64` values.
 | Russian expression | `x+2` | икс плюс два |
 | MathML to LaTeX | `<math><msqrt><mi>x</mi></msqrt></math>` | `\sqrt{x}` |
 | Exact evaluation | `\frac{1}{2}+\frac{1}{3}` | `5/6` |
+| Integral | `∫₀¹ x² dx` | `1/3` |
+| Partial derivative | `∂²/∂x∂y{x²*y³}` | `6*x*y^2` |
+| Function at a point | `f′(2)` with `bindings=f(t)=t^3` | `12` |
+| Limit | `lim_{x→0} sin(x)/x` | `1` |
+| Quantified comparison | `∀x∈ℝ:x²≥0` | `true` |
+| Linear system | `{x+y=3;x-y=1}` | `x=2, y=1` |
 
-All 16 input classes are listed in the [coverage matrix](Docs/catalog-v1.md). See the [formula dictionary](Docs/math-v1.md) and [notation guide](Docs/notation-v1.md) for accepted operators, XML elements, LaTeX commands and the limits of reverse parsing. Ambiguous dates such as `03/04/2025` return candidates. Unsupported constructs return diagnostics.
+All 18 input classes are listed in the [coverage matrix](Docs/catalog-v1.md). See the [formula dictionary](Docs/math-v1.md) and [notation guide](Docs/notation-v1.md) for accepted operators, XML elements, LaTeX commands and the limits of reverse parsing. Ambiguous dates such as `03/04/2025` return candidates. Unsupported constructs return diagnostics.
 
 ## Build from source
 
@@ -56,7 +105,18 @@ Run `.\numera.exe` in the Windows program directory, `./numera` in a Unix direct
 numera render -k expression -f mathml '\sqrt{x^{2}+1}' --plain
 numera render -k expression -f latex '<math><msup><mi>x</mi><mn>2</mn></msup></math>' --plain
 numera render -k expression -f evaluate '\frac{1}{2}+\frac{1}{3}' --plain
+numera render -k expression -f unicode '\sum_{i=1}^{n} i^2' --plain
+numera render -k expression -f evaluate '∫₀¹ x² dx' --plain
+numera render -k expression -f evaluate 'f′(2)' --set 'bindings=f(t)=t^3' --plain
+numera parse -k expression -l zh-CN -f evaluate '积分下限零上限一被积函数艾克斯的二次方对艾克斯积分结束' --plain
 numera render 12,50 -k decimal --plain
+numera render 'α=30°' -k text -l ru-RU --plain
+numera render 'ВП14-12М2, 220 В, 50 Гц.' -k marking -l ru-RU --plain
+numera check-dictionary examples/dictionaries.json
+numera render 'ВП14-12М2' -k marking --dictionary examples/dictionaries.json -l ru-RU --plain
+numera render '2 мА' -k unit -l en-US --plain
+numera render '2' -k unit --set 'unit=кВт·ч' -l zh-CN --plain
+numera units '千瓦' -l ru-RU
 numera render 2 --set noun=книга --set case=nominative --plain
 numera --ui-language ru-RU render 4 -k ordinal -f mixed --interactive
 numera parse 'twenty-one' -l en-US
@@ -77,7 +137,7 @@ $body = '{"locale":"en-US","ui_language":"en-US","kind":"expression","input":"<m
 Invoke-RestMethod -Uri 'http://127.0.0.1:8787/v1/convert' -Method Post -ContentType 'application/json' -Body $body
 ```
 
-`GET /v1/schema` returns both schemas. `GET /v1/catalog` lists supported languages, forms, fields, examples and limits. Binding outside loopback requires `NUMERA_TOKEN`. See the [API contract](Docs/api-v1.md) for authentication, limits, HTTP status codes and clarification retries.
+`GET /v1/schema` returns both schemas. `GET /v1/catalog` lists supported languages, forms, fields, examples and limits. `POST /v1/units` returns a searchable page of the dictionary. Binding outside loopback requires `NUMERA_TOKEN`. See the [API contract](Docs/api-v1.md) for authentication, limits, HTTP status codes and clarification retries.
 
 ## Rust library
 
