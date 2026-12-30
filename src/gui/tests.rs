@@ -1,5 +1,79 @@
 use super::*;
 
+// Exercise a wide proportional face even on hosts which lack DejaVu Sans
+// Bold. The test uses egui's own bundled font and needs no external files.
+#[test]
+fn wide_notation_and_phone_controls_keep_the_workspace_margins() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let mut fonts = FontDefinitions::default();
+    let regular = fonts.families[&FontFamily::Proportional].clone();
+    let mut wide = fonts.font_data[&regular[0]].as_ref().clone();
+    wide.tweak.scale = 1.28;
+    fonts.font_data.insert("wide".into(), wide.into());
+    let mut strong = regular.clone();
+    strong.insert(0, "wide".into());
+    fonts
+        .families
+        .insert(FontFamily::Name("semibold".into()), strong);
+    for family in ["math", "math_italic"] {
+        fonts
+            .families
+            .insert(FontFamily::Name(family.into()), regular.clone());
+    }
+    ctx.set_fonts(fonts);
+    for (ui, locale) in [
+        (UiLanguage::RuRu, Locale::Ru),
+        (UiLanguage::EnUs, Locale::En),
+        (UiLanguage::ZhCn, Locale::Zh),
+    ] {
+        let mut app = Desktop::new(Request::new("42", locale, Kind::Integer));
+        app.set_ui_language(ui);
+        for kind in [Kind::Integer, Kind::Expression, Kind::Code] {
+            app.goto_kind(kind);
+            if kind == Kind::Code {
+                app.open_request(app.phone_request());
+            }
+            for width in [920., 922., 924., 928., 960., 992., 1048., 1110.] {
+                let out = frame(&ctx, &mut app, width, vec![]);
+                let footer = ui.rules_label(RULES_VERSION);
+                let mut visible = false;
+                for shape in &out.shapes {
+                    if let Shape::Text(t) = &shape.shape {
+                        let label = t.galley.text();
+                        let r = t.visual_bounding_rect();
+                        if label == footer {
+                            visible = true;
+                            // Both the left and right margins are 36 points on
+                            // these viewports. Allow for glyph overhang.
+                            assert!(r.right() <= width - 33., "{ui} {width} {kind} footer {r:?}");
+                        }
+                        if [
+                            "LaTeX",
+                            "MathML",
+                            "Content",
+                            "Unicode",
+                            ui.text_label(),
+                            ui.option_phone(),
+                            ui.option_code(),
+                        ]
+                        .contains(&label)
+                        {
+                            assert!(
+                                r.left() >= 34. && r.right() <= width - 33.,
+                                "{ui} {width} {kind} {label} {r:?}"
+                            );
+                        }
+                    }
+                }
+                if width >= 922. {
+                    assert!(visible, "missing {ui} {width} {kind} footer");
+                }
+            }
+        }
+    }
+}
+
 fn frame(ctx: &egui::Context, app: &mut Desktop, width: f32, events: Vec<Event>) -> FullOutput {
     let raw = RawInput {
         screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 744.))),
@@ -78,7 +152,11 @@ fn navigation_preserves_text_settings_and_the_last_type_in_each_section() {
         assert_eq!(ratio.kind, Kind::Ratio);
         click(&ctx, &mut app, ui.section_codes());
         assert_eq!(app.request.kind, Kind::Code);
-        click(&ctx, &mut app, "+1 202 555 0100");
+        click(
+            &ctx,
+            &mut app,
+            labels::phone_example(locale, Direction::Render, Form::Words),
+        );
         assert_eq!(app.request.context["purpose"], "phone");
         let out = frame(&ctx, &mut app, 1110., vec![]);
         assert!(has_label(&out, ui.option_phone()).is_some());
@@ -154,6 +232,77 @@ fn draft_restoration_covers_notation_direction_validation_and_interface_changes(
     assert_eq!(app.request.input, Input::from(r"\frac{"));
     app.goto_section(Section::Numbers);
     assert_eq!(app.pending["case"], "dative");
+}
+
+#[test]
+fn phone_controls_preserve_user_input_in_all_languages_and_directions() {
+    for (ui, l) in [
+        (UiLanguage::RuRu, Locale::Ru),
+        (UiLanguage::EnUs, Locale::En),
+        (UiLanguage::ZhCn, Locale::Zh),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut app = Desktop::new(Request::new("007", l, Kind::Code));
+        app.set_ui_language(ui);
+        click(&ctx, &mut app, ui.option_phone());
+        assert!(labels::phone(&app.request));
+        assert_eq!(
+            app.request.input,
+            Input::from(labels::phone_example(l, Direction::Render, Form::Words))
+        );
+        assert!(
+            matches!(&app.result, Ok(Outcome::Complete(a)) if a.text==labels::phone_example(l, Direction::Parse,Form::Words))
+        );
+        click(&ctx, &mut app, ui.option_code());
+        assert!(!labels::phone(&app.request));
+        assert_eq!(app.request.input, Input::from("007"));
+        app.request.input = "012-03-04".into();
+        app.refresh();
+        click(&ctx, &mut app, ui.option_phone());
+        assert_eq!(app.request.input, Input::from("012-03-04"));
+        for form in [Form::Words, Form::Digits, Form::Numeric] {
+            app.request.form = form;
+            app.refresh();
+            for other in [Locale::Ru, Locale::En, Locale::Zh, l] {
+                app.change_locale(other);
+                let expected = match other {
+                    Locale::Ru => ui.phone_groups_hint(),
+                    Locale::Zh => ui.phone_one_hint(),
+                    _ => ui.phone_zero_hint(),
+                };
+                let hint = ui.with_current(|| labels::phone_hint(&app.request));
+                assert_eq!(hint.contains(expected), form == Form::Words);
+            }
+            app.change_direction(Direction::Parse);
+            assert!(labels::phone(&app.request));
+            let sample = app.phone_request();
+            assert!(app.quick_examples().contains(&sample));
+            for other in [Locale::Zh, Locale::En, Locale::Ru, l] {
+                app.change_locale(other);
+                assert!(
+                    matches!(&app.result, Ok(Outcome::Complete(a)) if a.value=="0120304"),
+                    "{:?} {:?}",
+                    app.request,
+                    app.result
+                );
+                if other == Locale::Ru && form == Form::Digits {
+                    assert_eq!(
+                        app.request.input,
+                        Input::from("ноль один два ноль три ноль четыре")
+                    );
+                }
+            }
+            app.change_direction(Direction::Render);
+            assert_eq!(app.request.input, Input::from("012-03-04"));
+            assert_eq!(app.request.form, form);
+            assert!(labels::phone(&app.request));
+        }
+        app.goto_section(Section::Numbers);
+        app.goto_section(Section::Codes);
+        assert!(labels::phone(&app.request));
+        assert_eq!(app.request.input, Input::from("012-03-04"));
+    }
 }
 
 #[test]
@@ -693,6 +842,136 @@ fn language_and_syntax_changes_preserve_input_and_reading() {
     app.request.input = "<math><mn>3</mn></math>".into();
     app.switch_syntax(Syntax::Latex);
     assert_eq!(app.request.input, Input::from("3"));
+}
+
+#[test]
+fn each_reading_language_keeps_the_value_of_the_other_languages_examples() {
+    for &locale in Locale::ALL {
+        let start = Desktop::new(Request::new("0", locale, Kind::Integer));
+        for &kind in Kind::ALL {
+            if forms(kind, locale, Direction::Render).is_empty() {
+                continue;
+            }
+            let mut q = start.example_request(kind);
+            if locale == Locale::Ru && kind == Kind::Ordinal {
+                q.context.insert("case".into(), "dative".into());
+                q.context.insert("gender".into(), "feminine".into());
+            }
+            let Ok(Outcome::Complete(source)) = convert(&q) else {
+                panic!("{q:?}")
+            };
+            let mut app = Desktop::new(q.clone());
+            for other in [Locale::Ru, Locale::En, Locale::Zh, locale] {
+                app.change_locale(other);
+                if other == Locale::Ru && kind == Kind::Ordinal && locale != Locale::Ru {
+                    assert!(matches!(app.result, Ok(Outcome::NeedsContext { .. })));
+                    app.request
+                        .context
+                        .insert("profile".into(), "citation".into());
+                    app.refresh();
+                }
+                assert!(
+                    matches!(&app.result, Ok(Outcome::Complete(out)) if out.value == source.value),
+                    "{locale} {kind} {:?} → {:?} {:?}",
+                    q.input,
+                    app.request,
+                    app.result
+                );
+            }
+            assert_eq!(app.request, q);
+        }
+    }
+}
+
+#[test]
+fn reading_language_preserves_numeric_values_and_spelling() {
+    for (l, kind, raw, canonical) in [
+        (Locale::Ru, Kind::Decimal, "1,234", "1.234"),
+        (Locale::Ru, Kind::Decimal, "+001,20", "+001.20"),
+        (Locale::En, Kind::Integer, "1,234", "1234"),
+        (Locale::Ru, Kind::Currency, "1 250,45 ₽", "1250.45 RUB"),
+        (Locale::En, Kind::Currency, "$1,250.45", "1250.45 USD"),
+        (Locale::Zh, Kind::Currency, "¥1250.45", "1250.45 CNY"),
+        (Locale::Ru, Kind::Percent, "-1,5%", "-1.5%"),
+        (Locale::Ru, Kind::Scientific, "1,20e-3", "1.20e-3"),
+        (Locale::Ru, Kind::Unit, "1,5 kg", "1.5 kg"),
+        (Locale::Ru, Kind::Time, "8:05", "08:05"),
+        (Locale::En, Kind::Date, "2024-02-29", "2024-02-29"),
+        (Locale::Zh, Kind::Ratio, "21:22", "21:22"),
+    ] {
+        let mut app = Desktop::new(Request::new(raw, l, kind));
+        for dir in [Direction::Render, Direction::Parse] {
+            app.change_direction(dir);
+            for other in [Locale::Ru, Locale::En, Locale::Zh, l] {
+                app.change_locale(other);
+                assert!(
+                    matches!(&app.result, Ok(Outcome::Complete(x)) if x.value==canonical),
+                    "{dir:?} {l} {raw} {:?} {:?}",
+                    app.request,
+                    app.result
+                );
+            }
+        }
+        app.change_direction(Direction::Render);
+        assert_eq!(app.request.input, Input::from(raw));
+    }
+}
+
+#[test]
+fn language_keeps_the_clock_and_currency_fields_but_forgets_edited_spellings() {
+    for (kind, raw, fields, expected) in [
+        (
+            Kind::Time,
+            "14:05",
+            vec![("clock", "h12"), ("timezone", "+03:00")],
+            "14:05+03:00",
+        ),
+        (
+            Kind::Currency,
+            "0,05",
+            vec![("currency", "EUR")],
+            "0.05 EUR",
+        ),
+        (
+            Kind::Date,
+            "03/04/2025",
+            vec![("date_order", "mdy")],
+            "2025-03-04",
+        ),
+    ] {
+        let mut q = Request::new(raw, Locale::Ru, kind);
+        for (k, v) in fields {
+            q.context.insert(k.into(), v.into());
+        }
+        let mut app = Desktop::new(q.clone());
+        app.change_direction(Direction::Parse);
+        for l in [Locale::En, Locale::Zh, Locale::Ru] {
+            app.change_locale(l);
+            assert_eq!(app.request.context, q.context);
+            assert!(
+                matches!(&app.result,Ok(Outcome::Complete(x)) if x.value==expected),
+                "{:?} {:?}",
+                app.request,
+                app.result
+            );
+        }
+        app.change_direction(Direction::Render);
+        assert_eq!(app.request, q);
+    }
+    let mut app = Desktop::new(Request::new("1,234", Locale::Ru, Kind::Decimal));
+    app.change_locale(Locale::En);
+    app.goto_section(Section::Codes);
+    app.goto_section(Section::Numbers);
+    app.change_locale(Locale::Ru);
+    assert_eq!(app.request.input, Input::from("1,234"));
+    app.change_locale(Locale::En);
+    app.request.input = "42.50".into();
+    app.change_locale(Locale::Ru);
+    assert_eq!(app.request.input, Input::from("42.50"));
+    app.change_direction(Direction::Parse);
+    app.request.input = "незавершённый текст".into();
+    app.change_locale(Locale::En);
+    assert_eq!(app.request.input, Input::from("незавершённый текст"));
 }
 
 #[test]

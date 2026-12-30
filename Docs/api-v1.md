@@ -1,6 +1,6 @@
 # Numera API v1
 
-Rules `1.5.0` ship with package `0.6.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
+Rules `1.6.0` ship with package `0.7.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
 
 ## Request
 
@@ -27,6 +27,26 @@ The CLI and library use English for messages by default. The CLI accepts `--ui-l
 ### Tasks and input types
 
 `numera catalog` and `GET /v1/catalog` expose an ordered `sections` array. Every item has a `section` and a nonempty `kinds` array. The first kind is its desktop default. The groups are `text`, `markings`, `numbers`, `measurements`, `calendar`, `codes` and `mathematics`. Rust callers can use `Section::ALL`, `Section::kinds()` and `Kind::section()`. Pass the individual `kind` on conversion. The existing `mode` field still selects spelling precision.
+
+### Phone numbers
+
+Select `kind=code` and `context.purpose=phone`. Send strings to retain a leading plus and zeros. The default `form=words` reads Russian phone numbers in groups and English and Chinese phone numbers by digits. The `alternatives` field includes other readings when they differ. Select `form=digits` for explicit digit dictation. With the default `purpose=code`, an ordinary code still reads digit by digit in all languages.
+
+```json
+{"locale":"ru-RU","kind":"code","input":"+7 (495) 123-04-00 доб. 005","context":{"purpose":"phone"}}
+```
+
+The original input remains in `source`. The output `value` is `+74951230400;ext=005`. The same string is returned for `form=numeric` and when parsing the generated words. The optional extension uses the separator `;ext=`. This is a dial string. No country code is inferred and no carrier or number allocation is checked.
+
+```json
+{"locale":"en-US","kind":"code","direction":"parse","input":"plus one two oh two five five five oh one oh oh","context":{"purpose":"phone"}}
+```
+
+```json
+{"locale":"zh-CN","kind":"code","direction":"parse","input":"加八六幺三八零零幺三八零零零转幺零五","context":{"purpose":"phone"}}
+```
+
+These queries return `+12025550100` and `+8613800138000;ext=105`. Russian commas are significant. For example, `сто, два` encodes `1002`, while `сто два` encodes `102`. See the [Russian phone guide](phones-ru.md) for grouping and accepted variants.
 
 ### Technical text and measurements
 
@@ -155,7 +175,7 @@ The current rules return a list of required fields.
     }
   ],
   "applied_context": {},
-  "rules_version": "1.5.0"
+  "rules_version": "1.6.0"
 }
 ```
 
@@ -174,7 +194,7 @@ Ask for the values identified by `fields[].field`. An empty `allowed` list accep
   "alternatives": [],
   "applied_context": {"case":"dative","gender":"masculine"},
   "rules": ["ru-RU.ordinal.mixed","mode.source"],
-  "rules_version": "1.5.0"
+  "rules_version": "1.6.0"
 }
 ```
 

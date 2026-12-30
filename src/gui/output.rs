@@ -121,13 +121,8 @@ impl Desktop {
                 }
                 for alt in &data.alternatives {
                     ui.add_space(10.);
-                    ui.add(Label::new(text(&alt.label, 14., SOFT)).wrap());
                     ui.horizontal_wrapped(|ui| {
-                        ui.add(
-                            Label::new(text(&alt.text, 17., WHITE))
-                                .wrap()
-                                .selectable(true),
-                        );
+                        ui.add(Label::new(text(&alt.label, 14., SOFT)).wrap());
                         if ui
                             .add(
                                 Button::new(text(crate::tr().copy_variant(), 13., MINT))
@@ -138,6 +133,11 @@ impl Desktop {
                             ui.ctx().copy_text(alt.text.clone());
                         }
                     });
+                    ui.add(
+                        Label::new(text(&alt.text, 17., WHITE))
+                            .wrap()
+                            .selectable(true),
+                    );
                 }
             });
         ui.add_space(8.);

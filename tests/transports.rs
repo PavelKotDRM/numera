@@ -112,6 +112,72 @@ async fn user_dictionaries_are_isolated_and_reusable_from_cli() {
 }
 
 #[tokio::test]
+async fn phone_readings_and_parsing_match_the_cli_and_http() {
+    let server = app(None);
+    for (locale, s, phrase, value) in [
+        (
+            Locale::Ru,
+            "+7 (495) 123-04-00 доб. 005",
+            "плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль, добавочный ноль ноль пять",
+            "+74951230400;ext=005",
+        ),
+        (
+            Locale::En,
+            "+1 (202) 555-0100",
+            "plus one two zero two five five five zero one zero zero",
+            "+12025550100",
+        ),
+        (
+            Locale::Zh,
+            "+86 138 0013 8000转105",
+            "加八六幺三八零零幺三八零零零转幺零五",
+            "+8613800138000;ext=105",
+        ),
+    ] {
+        for (command, direction, input, wanted) in [
+            ("render", Direction::Render, s, phrase),
+            ("parse", Direction::Parse, phrase, value),
+        ] {
+            let mut q = Request::new(input, locale, Kind::Code);
+            q.direction = direction;
+            q.context.insert("purpose".into(), "phone".into());
+            let expected = Response::from(convert(&q));
+            let (rc, output) = cli(
+                &[
+                    command,
+                    "-k",
+                    "code",
+                    "-l",
+                    locale.as_str(),
+                    "--set",
+                    "purpose=phone",
+                    input,
+                ],
+                b"",
+            );
+            assert_eq!(rc, 0, "{output}");
+            assert_eq!(serde_json::from_str::<Response>(&output).unwrap(), expected);
+            let (status, response) = send(
+                server.clone(),
+                "POST",
+                "/v1/convert",
+                serde_json::to_vec(&q).unwrap(),
+                "",
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK);
+            assert_eq!(
+                serde_json::from_slice::<Response>(&response).unwrap(),
+                expected
+            );
+            let answer: serde_json::Value = serde_json::from_slice(&response).unwrap();
+            assert_eq!(answer["text"], wanted);
+            assert_eq!(answer["value"], value);
+        }
+    }
+}
+
+#[tokio::test]
 async fn parity() {
     let mut ordinal = Request::new("4", Locale::Ru, Kind::Ordinal);
     ordinal.form = Form::Mixed;

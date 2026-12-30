@@ -101,6 +101,55 @@ proptest! {
     #![proptest_config(ProptestConfig::default())]
 
     #[test]
+    fn phones_preserve_every_digit(
+        prefix in proptest::sample::select(vec!["+7 ", "8 ", "+1 ", "+86 ", "+375 ", ""]),
+        area in "[0-9]{2,4}", number in "[0-9]{4,8}", ext in "[0-9]{0,5}",
+        locale in 0..3usize, digits in any::<bool>(), compact in any::<bool>()
+    ) {
+        let mut input = if compact {format!("{}{area}{number}", prefix.trim())}
+            else {format!("{prefix}({area}) {number}")};
+        let mut value = format!("{}{area}{number}",prefix.trim());
+        if !ext.is_empty() {
+            input.push_str(&format!(", ext. {ext}"));
+            value.push_str(&format!(";ext={ext}"));
+        }
+        let mut q=Request::new(input,Locale::ALL[locale],Kind::Code);
+        q.context.insert("purpose".into(),"phone".into());
+        if digits {q.form=Form::Digits}
+        let Outcome::Complete(a) = convert(&q).unwrap() else { panic!() };
+        prop_assert_eq!(&a.value,&value);
+        q.direction=Direction::Parse;
+        for text in std::iter::once(a.text).chain(a.alternatives.into_iter().map(|a| a.text)) {
+            q.input=text.into();
+            let Outcome::Complete(parsed)=convert(&q).unwrap() else {panic!()};
+            prop_assert_eq!(&parsed.value,&value);
+        }
+    }
+
+    #[test]
+    fn prose_preserves_calendar_fields_and_phone_boundaries(
+        year in 1..=9999u32, month in 1..=12u32, day in 1..=28u32,
+        h in 0..24u32, m in 0..60u32, sec in 0..60u32, locale in 0..3usize,
+        area in "[0-9]{3}", local in "[0-9]{3}", end in "[0-9]{2}", ext in "[0-9]{1,5}",
+    ) {
+        let l=Locale::ALL[locale];
+        let date=format!("{year:04}-{month:02}-{day:02}");
+        let time=format!("{h:02}:{m:02}:{sec:02}");
+        let phone=format!("+7 ({area}) {local}-00-{end} ext. {ext}");
+        let mut q=Request::new(&phone[..],l,Kind::Code);
+        q.context.insert("purpose".into(),"phone".into());
+        let parts=[Request::new(&date[..],l,Kind::Date),Request::new(&time[..],l,Kind::Time),q];
+        let spoken=parts.map(|q|{
+            let Outcome::Complete(a)=convert(&q).unwrap() else {panic!()};
+            a.text
+        });
+        let input=format!("{date} · {time} · {phone}");
+        let Outcome::Complete(a)=convert(&Request::new(&input[..],l,Kind::Text)).unwrap() else {panic!()};
+        prop_assert_eq!(a.value,input);
+        prop_assert_eq!(a.text,spoken.join(" · "));
+    }
+
+    #[test]
     fn marking_fields_are_cardinal(a in "[0-9]{1,8}", b in "[0-9]{1,8}", c in "[0-9]{1,4}",
         dash in proptest::sample::select(vec!["-","–","—","−","‑","_"]), l in 0..3usize) {
         let locale=Locale::ALL[l];

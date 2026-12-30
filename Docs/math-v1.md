@@ -1,4 +1,4 @@
-# Formulas and identifiers · rules 1.5.0
+# Formulas and identifiers · rules 1.6.0
 
 LaTeX, Unicode, Presentation MathML, Content MathML and controlled readings in three languages share a typed expression tree. This dictionary covers the mathematical notation accepted by Numera. [Notation](notation-v1.md) explains interchange and [Evaluation](evaluation.md) describes the supported calculations and their domains. The [macro expander](notation-v1.md#user-defined-latex-commands) handles declarations locally. File access and external commands are disabled. The [example gallery](examples.html) uses the same formula trees as the desktop app.
 

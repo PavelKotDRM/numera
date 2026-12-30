@@ -26,6 +26,7 @@ mod marking;
 mod measure;
 mod number;
 mod numeric;
+mod phone;
 mod schema;
 mod text;
 mod words;
@@ -49,7 +50,7 @@ use languages::Family;
 pub use languages::Locale;
 pub use measure::{UnitInfo, search_units, unit_page, units};
 
-pub const RULES_VERSION: &str = "1.5.0";
+pub const RULES_VERSION: &str = "1.6.0";
 
 /// Run either direction through the common request contract.
 pub fn convert(request: &Request) -> Result<Outcome, Error> {

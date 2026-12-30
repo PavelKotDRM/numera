@@ -309,6 +309,17 @@ impl<'a> Reader<'a> {
         {
             return self.emit(&phrase, used, true);
         }
+        if !self.after_number
+            && let Some((phrase, used)) = crate::phone::in_text(job.lang, before, s)?
+        {
+            return self.emit(&phrase, used, false);
+        }
+        if !self.after_number
+            && c.is_ascii_digit()
+            && let Some((phrase, used)) = crate::calendar::in_text(job, before, s)
+        {
+            return self.emit(&phrase, used, false);
+        }
         let sign = !self.after_number && matches!(engine::normalize_char(c), '+' | '-');
         if (sign || engine::normalize_char(c).is_ascii_digit() || c == '.' && !self.after_number)
             && let Some((label, used)) = read_numeric(job, s, before)?

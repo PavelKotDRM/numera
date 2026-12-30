@@ -44,3 +44,9 @@
 {"locale":"ru-RU","kind":"marking","input":"ВП14-12М2, α=30°.","dictionaries":[{"name":"Цех","entries":[{"kind":"marking","key":"ВП","ru":"выключатель путевой","en":"limit switch","zh":"行程开关"}]}]}
 {"locale":"en-US","kind":"text","input":"ОТК","dictionaries":[{"name":"Shop","entries":[{"key":"ОТК","ru":"отдел технического контроля","en":"quality control department","zh":"质量控制部"}]}]}
 {"locale":"zh-CN","kind":"marking","input":"РД14","dictionaries":[{"name":"车间","entries":[{"key":"РД{1}","kind":"pattern","ru":"реле {1}","en":"relay {1}","zh":"继电器{1}"}]}]}
+{"locale":"ru-RU","kind":"code","input":"+7 (495) 123-04-00 доб. 005","context":{"purpose":"phone"}}
+{"locale":"en-US","kind":"code","input":"+1 (202) 555-0100 ext. 1","context":{"purpose":"phone"}}
+{"locale":"zh-CN","kind":"code","input":"+86 138 0013 8000转105","context":{"purpose":"phone"}}
+{"locale":"ru-RU","kind":"code","direction":"parse","input":"плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль","context":{"purpose":"phone"}}
+{"locale":"en-US","kind":"time","input":"2:05 PM"}
+{"locale":"zh-CN","kind":"currency","input":"0.05 CNY"}

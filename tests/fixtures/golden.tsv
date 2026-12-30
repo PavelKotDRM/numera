@@ -15,7 +15,7 @@ ratio	words	2:3	2:3	два к трём	two to three	二比三	M1 Z2
 power	words	10⁻³	10^-3	десять в степени минус три	ten to the power of minus three	十的负三次方	M1
 scientific	words	1.2×10^3	1.2e3	одна целая две десятых умножить на десять в степени три	one point two times ten to the power of three	一点二乘以十的三次方	L1 M1
 date	words	29.02.2024	2024-02-29	двадцать девятое февраля две тысячи двадцать четвёртого года	February twenty-ninth, two thousand twenty-four	二零二四年二月二十九日	D1 Z3
-time	words	02:05Z	02:05Z	два часа пять минут UTC	two hours five minutes UTC	两点零五分UTC	D1 Z3
+time	words	02:05Z	02:05Z	два часа пять минут UTC	two oh five AM UTC	两点零五分UTC	D1 Z3 D2
 currency	words	$1.05	1.05 USD	один доллар пять центов	one dollar and five cents	一美元五美分	L1 C1 Z3
 unit	words	90 km/h	90 km/h	девяносто километров в час	ninety kilometers per hour	九十千米每小时	U1 L1 R2
 code	words	00-7	007	ноль ноль семь	zero zero seven	零零七	L1 Z1
@@ -26,3 +26,24 @@ marking	digits	М12	М12	М один два	М one two	М 一二	L1 R1 E1 Z1
 identifier	words	x_2	x_2	икс подчёркивание два	ex underscore two	艾克斯 下划线 二	M1 M2
 expression	words	x+2	x+2	икс плюс два	ex plus two	艾克斯加二	M1 M2
 expression	evaluate	1/2+1/3	5/6	5/6	5/6	5/6	M1
+integer	words	2002	2002	две тысячи два	two thousand two	二千零二	R1 E1 Z1
+decimal	words	-1.20	-1.20	минус одна целая двадцать сотых	minus one point two zero	负一点二零	R2 E1 Z1
+ordinal	mixed	111	111	111-й	111th	第111	R3 E1 Z1
+fraction	words	1/2	1/2	одна вторая	one half	二分之一	R2 E2 Z2
+mixed_fraction	words	3 2/5	3 2/5	три целых две пятых	three and two fifths	三又五分之二	R2 E2 Z2
+percent	words	1.5%	1.5%	одна целая пять десятых процента	one point five percent	百分之一点五	L1 R2 E1 Z2
+ratio	words	21:22	21:22	двадцать один к двадцати двум	twenty-one to twenty-two	二十一比二十二	M1 Z2
+power	words	10²	10^2	десять в степени два	ten to the power of two	十的二次方	M1
+scientific	words	-1.20e-3	-1.20e-3	минус одна целая двадцать сотых умножить на десять в степени минус три	minus one point two zero times ten to the power of minus three	负一点二零乘以十的负三次方	L1 M1
+date	words	2000-01-01	2000-01-01	первое января двухтысячного года	January first, two thousand	二零零零年一月一日	D1 Z3
+time	words	12:00 PM	12:00	полдень	noon	中午十二点整	D1 D2 D3
+time	words	12:00 AM	00:00	полночь	midnight	午夜十二点整	D1 D2 D3
+currency	words	0.05 CNY	0.05 CNY	пять фэней	five fen	五分	L1 C1 Z3
+currency	words	0.01 EUR	0.01 EUR	один евроцент	one euro cent	一欧分	L1 C1 C2
+unit	words	22 s	22 s	двадцать две секунды	twenty-two seconds	二十二秒	U1 R1 E1 Z1
+unit	words	2 km²	2 km²	два квадратных километра	two square kilometers	两平方千米	U1 R1 E1 Z1
+code	words	14-12	1412	один четыре один два	one four one two	一四一二	L1 Z1
+text	words	ВП14-12М2	ВП14-12М2	ВП14-12М2	ВП14-12М2	ВП14-12М2	L1
+marking	words	Δ12-00β3	Δ12-00β3	дельта двенадцать ноль ноль бета три	delta twelve zero zero beta three	德尔塔 十二 零零 贝塔 三	M1 L1
+identifier	words	x_2	x_2	икс подчёркивание два	ex underscore two	艾克斯 下划线 二	M1
+expression	words	α=30°	α=30°	альфа равна тридцати градусам	alpha equals thirty degrees	阿尔法等于三十度	L1 R1 E1 Z1

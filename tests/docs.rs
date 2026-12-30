@@ -220,6 +220,32 @@ fn documented_queries_and_results() {
 }
 
 #[test]
+fn telephone_guide_lists_reversible_examples() {
+    let rows = include_str!("../Docs/phones-ru.md")
+        .lines()
+        .filter(|s| s.starts_with('|'))
+        .skip(2);
+    let mut locales = std::collections::BTreeSet::new();
+    for row in rows {
+        let fields = row.split('|').map(str::trim).collect::<Vec<_>>();
+        assert_eq!(fields.len(), 6);
+        let l: Locale = fields[1].parse().unwrap();
+        locales.insert(l);
+        let source = inline_code(fields[2]).next().unwrap();
+        let value = inline_code(fields[4]).next().unwrap();
+        let mut q = Request::new(source, l, Kind::Code);
+        q.context.insert("purpose".into(), "phone".into());
+        let a = outcome(&q);
+        assert_eq!(a.text, fields[3], "{row}");
+        assert_eq!(a.value, value, "{row}");
+        q.input = a.text.into();
+        q.direction = Direction::Parse;
+        assert_eq!(outcome(&q).value, value);
+    }
+    assert_eq!(locales.len(), 3);
+}
+
+#[test]
 fn batch_examples() {
     let expected = [
         "-0012.50",
@@ -268,6 +294,12 @@ fn batch_examples() {
         "ВП14-12М2, α=30°.",
         "ОТК",
         "РД14",
+        "+74951230400;ext=005",
+        "+12025550100;ext=1",
+        "+8613800138000;ext=105",
+        "+74951230400",
+        "14:05",
+        "0.05 CNY",
     ];
     let lines = include_str!("../examples/queries.jsonl").lines();
     assert_eq!(lines.clone().count(), expected.len());

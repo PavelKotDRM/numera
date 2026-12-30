@@ -75,6 +75,13 @@ def main():
     typed = dict(kind="decimal", locale="en-US", input={"f32": 1.125})
     good.extend([
         (base, "четыре"),
+        (dict(base, kind="code", context={"purpose": "phone"}, input="+7 (495) 123-04-00"),
+         "плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль"),
+        (dict(base, kind="code", context={"purpose": "phone"}, input="110", locale="zh-CN"), "幺幺零"),
+        (dict(base, kind="code", context={"purpose": "phone"}, input="one oh one, extension oh two",
+              direction="parse", locale="en-US"), "101;ext=02"),
+        (dict(base, kind="time", context={"clock": "h24"}, input="8:05", locale="en-US"),
+         "zero eight zero five"),
         (dict(base, ui_language="en-US"), "четыре"),
         (dict(base, ui_language="ru-RU", locale="zh-CN"), "四"),
         (dict(base, ui_language="zh-CN", locale="en-US"), "four"),

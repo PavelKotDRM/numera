@@ -101,3 +101,165 @@ fn hours_and_offsets() {
         }
     }
 }
+
+#[test]
+fn clock_readings_in_all_three_languages() {
+    for (input, value, ru, en, zh) in [
+        (
+            "8:05",
+            "08:05",
+            "восемь часов пять минут",
+            "eight oh five AM",
+            "八点零五分",
+        ),
+        (
+            "０２：０５",
+            "02:05",
+            "два часа пять минут",
+            "two oh five AM",
+            "两点零五分",
+        ),
+        ("12:00 AM", "00:00", "полночь", "midnight", "午夜十二点整"),
+        ("12:00 P.M.", "12:00", "полдень", "noon", "中午十二点整"),
+        ("1:00pm", "13:00", "час дня", "one PM", "下午一点整"),
+        (
+            "09:00 AM",
+            "09:00",
+            "девять часов утра",
+            "nine AM",
+            "上午九点整",
+        ),
+        (
+            "8:00 PM",
+            "20:00",
+            "восемь часов вечера",
+            "eight PM",
+            "晚上八点整",
+        ),
+        (
+            "23:00",
+            "23:00",
+            "двадцать три часа",
+            "eleven PM",
+            "二十三点整",
+        ),
+        (
+            "13:05:07",
+            "13:05:07",
+            "тринадцать часов пять минут семь секунд",
+            "one oh five PM and seven seconds",
+            "十三点零五分零七秒",
+        ),
+        (
+            "14:05+03:00",
+            "14:05+03:00",
+            "четырнадцать часов пять минут UTC плюс три часа",
+            "two oh five PM UTC plus three hours",
+            "十四点零五分UTC正三小时",
+        ),
+        (
+            "21:45:00-00:30",
+            "21:45:00-00:30",
+            "двадцать один час сорок пять минут ноль секунд UTC минус тридцать минут",
+            "nine forty-five PM and zero seconds UTC minus thirty minutes",
+            "二十一点四十五分零秒UTC负三十分钟",
+        ),
+    ] {
+        for (locale, text) in [(Locale::Ru, ru), (Locale::En, en), (Locale::Zh, zh)] {
+            let mut q = Request::new(input, locale, Kind::Time);
+            let a = ok(&q);
+            assert_eq!(a.source, input);
+            assert_eq!(a.text, text);
+            assert_eq!(a.value, value);
+            q.input = text.into();
+            q.direction = Direction::Parse;
+            assert_eq!(ok(&q).value, value);
+        }
+    }
+}
+
+#[test]
+fn spoken_clock_variants_and_older_saved_readings() {
+    for (locale, words, value) in [
+        (Locale::Ru, "девятнадцать ноль-ноль", "19:00"),
+        (Locale::Ru, "девять часов ноль минут до полудня", "09:00"),
+        (
+            Locale::Ru,
+            "два часа пять минут UTC плюс три часа ноль минут",
+            "02:05+03:00",
+        ),
+        (Locale::En, "two hours five minutes", "02:05"),
+        (
+            Locale::En,
+            "two hours five minutes PM UTC plus three hours zero minutes",
+            "14:05+03:00",
+        ),
+        (Locale::En, "two oh five p.m.", "14:05"),
+        (Locale::En, "twelve am", "00:00"),
+        (Locale::En, "twelve o’clock PM", "12:00"),
+        (Locale::Zh, "下午十二点整", "12:00"),
+        (Locale::Zh, "晚上八点半", "20:30"),
+        (Locale::Zh, "两点一刻", "02:15"),
+        (Locale::Zh, "上午九点三刻", "09:45"),
+    ] {
+        let mut q = Request::new(words, locale, Kind::Time);
+        q.direction = Direction::Parse;
+        assert_eq!(ok(&q).value, value, "{q:?}");
+    }
+    for (l, s) in [
+        (Locale::En, "thirteen PM"),
+        (Locale::En, "two sixty AM"),
+        (Locale::En, "noon UTC plus fifteen hours"),
+        (Locale::Ru, "три часа утра ночи"),
+        (Locale::Ru, "два часов"),
+        (Locale::Zh, "二十四点整"),
+        (Locale::Zh, "下午十三点半"),
+    ] {
+        let mut q = Request::new(s, l, Kind::Time);
+        q.direction = Direction::Parse;
+        assert!(convert(&q).is_err(), "{l}: {s}");
+    }
+    for s in [
+        "1:5",
+        "1:05:3",
+        "25:00",
+        "00:00PM",
+        "12:60P.M.",
+        "7:01pmUTC+14:01",
+        "7:01:99",
+    ] {
+        assert!(
+            convert(&Request::new(s, Locale::En, Kind::Time)).is_err(),
+            "{s}"
+        );
+    }
+}
+
+#[test]
+fn every_minute_round_trips_in_each_clock_system() {
+    for &l in Locale::ALL {
+        for clock in ["h12", "h24"] {
+            for h in 0..24 {
+                for m in 0..60 {
+                    let input = format!("{h:02}:{m:02}");
+                    let mut q = Request::new(input.as_str(), l, Kind::Time);
+                    q.context.insert("clock".into(), clock.into());
+                    let a = ok(&q);
+                    assert_eq!(a.value, input);
+                    assert!(a.rules.iter().any(|r| r == &format!("time.{clock}")));
+                    if l == Locale::En && clock == "h24" {
+                        match (h, m) {
+                            (2, 5) => assert_eq!(a.text, "zero two zero five"),
+                            (14, 0) => assert_eq!(a.text, "fourteen hundred"),
+                            (21, 7) => assert_eq!(a.text, "twenty-one zero seven"),
+                            _ => {}
+                        }
+                    }
+                    q.input = a.text.into();
+                    q.direction = Direction::Parse;
+                    assert_eq!(ok(&q).value, input, "{q:?}");
+                }
+            }
+        }
+    }
+}

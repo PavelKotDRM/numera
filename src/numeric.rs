@@ -105,8 +105,10 @@ fn collective(job: &mut Job, s: &str) -> Res<Answer> {
 }
 
 fn code(job: &Job, source: &str) -> Res<Answer> {
+    if job.opt("purpose") == Some("phone") {
+        return crate::phone::convert(job, source);
+    }
     let l = job.lang;
-    let phone = job.opt("purpose") == Some("phone");
     if job.reverse {
         let t = words::normalize(l, source);
         let (sg, body) = words::split_sign(l, &t);
@@ -115,7 +117,7 @@ fn code(job: &Job, source: &str) -> Res<Answer> {
         }
         return Ok(Answer::value(format!(
             "{sg}{}",
-            words::parse_digits(l, body, phone)?
+            words::parse_digits(l, body, false)?
         )));
     }
     let (sg, raw) = split_sign(source);
@@ -126,14 +128,14 @@ fn code(job: &Job, source: &str) -> Res<Answer> {
     for piece in raw.split([' ', '-']) {
         value.push_str(unsigned(piece)?);
     }
-    let spoken = words::digits(l, &value, phone)?;
+    let spoken = words::digits(l, &value, false)?;
     Ok(Answer::new(
         format!("{sg}{value}"),
         l.join(&[words::sign(l, sg), &spoken]),
     ))
 }
 
-fn ratio(job: &Job, source: &str) -> Res<Answer> {
+pub(crate) fn ratio(job: &Job, source: &str) -> Res<Answer> {
     let l = job.lang;
     let sep = l.pack().math.ratio;
     let (a, b) = if job.reverse {

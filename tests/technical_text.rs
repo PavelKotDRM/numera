@@ -21,6 +21,102 @@ fn model(s: &str, l: Locale) -> String {
 }
 
 #[test]
+fn calendar_fields_in_running_text_use_the_date_and_clock_readers() {
+    assert_eq!(read("Call 12:30.", Locale::En), "Call twelve thirty PM.");
+    for (l, input, expected) in [
+        (
+            Locale::Ru,
+            "Сегодня 1 сентября.",
+            "Сегодня первое сентября.",
+        ),
+        (
+            Locale::Ru,
+            "Родился 1 сентября 2000 г.",
+            "Родился первого сентября двухтысячного года.",
+        ),
+        (
+            Locale::Ru,
+            "К 03.03.2001 г.",
+            "К третьему марта две тысячи первого года.",
+        ),
+        (
+            Locale::Ru,
+            "Встреча состоится 2 сентября 2025 г. в 14:31.",
+            "Встреча состоится второго сентября две тысячи двадцать пятого года в четырнадцать часов тридцать одну минуту.",
+        ),
+        (
+            Locale::Ru,
+            "Звоните с 08:00 до 19:45.",
+            "Звоните с восьми часов до девятнадцати часов сорока пяти минут.",
+        ),
+        (
+            Locale::Ru,
+            "В 14:01:21",
+            "В четырнадцать часов одну минуту двадцать одну секунду",
+        ),
+        (
+            Locale::Ru,
+            "Телефон +7 (495) 123-45-67. Звоните в 14:30.",
+            "Телефон плюс семь, четыреста девяносто пять, сто двадцать три, сорок пять, шестьдесят семь. Звоните в четырнадцать часов тридцать минут.",
+        ),
+        (
+            Locale::En,
+            "Meeting on 12/24/2025 at 3:05 p.m.",
+            "Meeting on December twenty-fourth, two thousand twenty-five at three oh five PM.",
+        ),
+        (
+            Locale::En,
+            "Phone +1 (202) 555-0100. Call at 9:05 am.",
+            "Phone plus one two zero two five five five zero one zero zero. Call at nine oh five AM.",
+        ),
+        (
+            Locale::Zh,
+            "2024年2月29日14:30。",
+            "二零二四年二月二十九日十四点三十分。",
+        ),
+        (
+            Locale::Zh,
+            "电话：+86 138 0013 8000，联系时间14:30。",
+            "电话：加八六幺三八零零幺三八零零零，联系时间十四点三十分。",
+        ),
+        (
+            Locale::Ru,
+            "Отношение 12:30 и масштаб 1:10.",
+            "Отношение двенадцать к тридцати и масштаб один к десяти.",
+        ),
+        (
+            Locale::En,
+            "Ratio: 12:30, scale 1:10.",
+            "Ratio: twelve to thirty, scale one to ten.",
+        ),
+        (
+            Locale::Zh,
+            "比例12:30和时间08:05",
+            "比例十二比三十和时间八点零五分",
+        ),
+        (Locale::Ru, "2∶3", "два к трём"),
+    ] {
+        assert_eq!(read(input, l), expected, "{input:?}");
+    }
+    for &l in Locale::ALL {
+        for (kind, token) in [
+            (Kind::Date, "2024-02-29"),
+            (Kind::Date, "29.02.2024"),
+            (Kind::Time, "08:05"),
+            (Kind::Time, "12:00 AM"),
+            (Kind::Time, "03:00:00Z"),
+            (Kind::Time, "14:01 UTC+03:00"),
+        ] {
+            let expected = run(&Request::new(token, l, kind)).text;
+            assert_eq!(read(token, l), expected, "{l} {token}");
+        }
+    }
+    assert!(!read("03/04/2025", Locale::En).contains("April"));
+    assert!(!read("Version 12.04.2009.6", Locale::En).contains("April"));
+    assert!(!read("Score 21:20", Locale::En).contains("PM"));
+}
+
+#[test]
 fn model_boundaries_are_not_arithmetic() {
     for s in [
         "ВП14-12М2",

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 struct Saved {
     request: Request,
     other_direction: Option<Request>,
+    language: language::Draft,
     spellings: BTreeMap<Syntax, String>,
     show_answer: bool,
     settings: bool,
@@ -55,6 +56,7 @@ impl Desktop {
                 Saved {
                     request: std::mem::replace(&mut self.request, next),
                     other_direction: self.other_direction.take(),
+                    language: std::mem::take(&mut self.language),
                     spellings: std::mem::take(&mut self.spellings),
                     show_answer: self.show_answer,
                     settings: self.settings,
@@ -64,6 +66,7 @@ impl Desktop {
             self.navigation.drafts.remove(&self.request.kind);
         } else {
             self.request = next;
+            self.language = language::Draft::default();
             self.spellings.clear();
             self.other_direction = None;
             self.pending.clear();
@@ -91,6 +94,7 @@ impl Desktop {
         }
         self.open_request(page.request);
         self.other_direction = page.other_direction;
+        self.language = page.language;
         self.spellings = page.spellings;
         self.settings = page.settings;
         self.show_answer = page.show_answer;

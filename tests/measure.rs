@@ -110,6 +110,161 @@ fn currency_examples() {
 }
 
 #[test]
+fn subunit_amounts_are_unambiguous_and_zeros_are_preserved() {
+    for (s, value, ru, en, zh) in [
+        ("0.01 ₽", "0.01 RUB", "одна копейка", "one kopeck", "一戈比"),
+        (
+            "-0.02 RUB",
+            "-0.02 RUB",
+            "минус две копейки",
+            "minus two kopecks",
+            "负两戈比",
+        ),
+        (
+            "0.05 RUB",
+            "0.05 RUB",
+            "пять копеек",
+            "five kopecks",
+            "五戈比",
+        ),
+        (
+            "0.05 USD",
+            "0.05 USD",
+            "пять центов США",
+            "five US cents",
+            "五美分",
+        ),
+        (
+            "0.01 USD",
+            "0.01 USD",
+            "один цент США",
+            "one US cent",
+            "一美分",
+        ),
+        (
+            "0.05 EUR",
+            "0.05 EUR",
+            "пять евроцентов",
+            "five euro cents",
+            "五欧分",
+        ),
+        (
+            "0.01 EUR",
+            "0.01 EUR",
+            "один евроцент",
+            "one euro cent",
+            "一欧分",
+        ),
+        ("0.02 CNY", "0.02 CNY", "два фэня", "two fen", "两分"),
+        ("0.05 CNY", "0.05 CNY", "пять фэней", "five fen", "五分"),
+        (
+            "0.25 CNY",
+            "0.25 CNY",
+            "двадцать пять фэней",
+            "twenty-five fen",
+            "两角五分",
+        ),
+        (
+            "+0.5 CNY",
+            "+0.50 CNY",
+            "плюс пятьдесят фэней",
+            "plus fifty fen",
+            "正五角",
+        ),
+        (
+            "2.02 CNY",
+            "2.02 CNY",
+            "два юаня два фэня",
+            "two yuan and two fen",
+            "两元零二分",
+        ),
+        (
+            "10.00 CNY",
+            "10.00 CNY",
+            "десять юаней ноль фэней",
+            "ten yuan and zero fen",
+            "十元整",
+        ),
+        (
+            "00.05 RUB",
+            "00.05 RUB",
+            "ноль ноль рублей пять копеек",
+            "zero zero rubles and five kopecks",
+            "零零卢布五戈比",
+        ),
+    ] {
+        for (locale, text) in [(Locale::Ru, ru), (Locale::En, en), (Locale::Zh, zh)] {
+            let mut q = Request::new(s, locale, Kind::Currency);
+            let result = run(&q);
+            assert_eq!(result.text, text, "{q:?}");
+            assert_eq!(result.value, value);
+            q.direction = Direction::Parse;
+            for phrase in
+                std::iter::once(result.text).chain(result.alternatives.into_iter().map(|a| a.text))
+            {
+                q.input = phrase.into();
+                assert_eq!(run(&q).value, value, "{q:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn unqualified_cents_need_a_currency_and_legacy_amounts_still_parse() {
+    for (l, s) in [(Locale::Ru, "пять центов"), (Locale::En, "five cents")] {
+        let mut q = Request::new(s, l, Kind::Currency);
+        q.direction = Direction::Parse;
+        let Outcome::NeedsContext { fields, .. } = convert(&q).unwrap() else {
+            panic!()
+        };
+        assert_eq!(fields[0].allowed, ["USD", "EUR"]);
+        for code in ["USD", "EUR"] {
+            q.context.insert("currency".into(), code.into());
+            assert_eq!(run(&q).value, format!("0.05 {code}"));
+        }
+    }
+    for (s, value) in [
+        ("十元零分", "10.00 CNY"),
+        ("零元零五分", "0.05 CNY"),
+        ("二元二角", "2.20 CNY"),
+        ("二分", "0.02 CNY"),
+    ] {
+        let mut q = Request::new(s, Locale::Zh, Kind::Currency);
+        q.direction = Direction::Parse;
+        assert_eq!(run(&q).value, value);
+    }
+    let cny = run(&Request::new("0.05 CNY", Locale::Zh, Kind::Currency));
+    assert!(cny.alternatives.is_empty());
+    for (l, phrase) in [
+        (Locale::Ru, "сто центов"),
+        (Locale::En, "one hundred cents"),
+        (Locale::Ru, "минус минус пять центов"),
+        (Locale::En, "minus minus five cents"),
+    ] {
+        let mut q = Request::new(phrase, l, Kind::Currency);
+        q.direction = Direction::Parse;
+        assert!(convert(&q).is_err(), "{phrase}");
+    }
+}
+
+#[test]
+fn every_minor_amount_round_trips() {
+    for l in Locale::ALL {
+        for code in ["USD", "EUR", "RUB", "CNY"] {
+            for whole in [0, 2] {
+                for cents in 0..100 {
+                    let input = format!("{whole}.{cents:02} {code}");
+                    let mut q = Request::new(input.as_str(), *l, Kind::Currency);
+                    q.input = run(&q).text.into();
+                    q.direction = Direction::Parse;
+                    assert_eq!(run(&q).value, input, "{q:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn needs_and_conflicts() {
     for (kind, key, code, other) in [
         (Kind::Unit, "unit", "km", "1 m"),

@@ -1,4 +1,4 @@
-# Mathematical notation · rules 1.5.0
+# Mathematical notation · rules 1.6.0
 
 Numera reads and writes LaTeX, Presentation MathML, [Content MathML](https://www.w3.org/TR/MathML3/chapter4.html) and linear Unicode notation. Browse the [typeset examples](examples.html) to compare these representations. [MathML Core](https://www.w3.org/TR/mathml-core/) describes mathematical notation. The similarly named [MatML](https://www.nist.gov/publications/matml-xml-information-exchange-materials-property-data) is an XML vocabulary for materials properties. Spoken forms follow the [formula dictionary](math-v1.md).
 

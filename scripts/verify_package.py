@@ -66,7 +66,7 @@ def contents(path):
     require(expected == manifest, f"Invalid checksum manifest in {path.name}")
     for name in ("README.md", "LICENSE", "CHANGELOG.md", "Docs/api-v1.md",
                  "Docs/ci.md", "Docs/languages.md", "Docs/notation-v1.md", "Docs/examples.html",
-                 "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md",
+                 "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md", "Docs/phones-ru.md",
                  "examples/queries.jsonl", "examples/dictionaries.json"):
         require(name in data, f"Missing {name}")
     return data
@@ -147,6 +147,18 @@ def smoke(data, atspi=False):
             result = json.loads(run("request", stdin=text))
             require(result["text"] == reading, f"Incorrect {locale} marking")
         smoke_server(server, text, result)
+        for locale, source, expected, number in [
+                ("ru-RU", "+7 (495) 123-04-00 доб. 005",
+                 "плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль, добавочный ноль ноль пять",
+                 "+74951230400;ext=005"),
+                ("en-US", "+1 (202) 555-0100",
+                 "plus one two zero two five five five zero one zero zero", "+12025550100"),
+                ("zh-CN", "+86 138 0013 8000转105", "加八六幺三八零零幺三八零零零转幺零五", "+8613800138000;ext=105")]:
+            options = ("-k", "code", "-l", locale, "--set", "purpose=phone")
+            spoken = json.loads(run("render", source, *options))
+            parsed = json.loads(run("parse", expected, *options))
+            require(spoken["text"] == expected and spoken["value"] == parsed["value"] == number,
+                    f"Phone number or extension mismatch for {locale}")
         prose = json.dumps(dict(input="ВП14-12М2, α=30°", locale="ru-RU", kind="text")).encode()
         reading = json.loads(run("request", stdin=prose))
         require(reading["text"] == "ВП14-12М2, альфа равна тридцати градусам",
@@ -201,10 +213,12 @@ def verify(path, native, atspi=False):
                      "src/measure/units.tsv", "src/measure/compounds.tsv", "src/measure/okei.tsv",
                      "src/measure/prefixes.tsv", "src/measure/quantity.rs", "src/measure/units/inverse.rs",
                      "src/text.rs", "src/text/angle.rs", "src/text/lex.rs", "src/text/russian.rs", "src/marking.rs",
+                     "src/phone.rs", "src/phone/prose.rs", "src/phone/reverse.rs", "src/calendar/time/english.rs",
                      "src/dictionary.rs", "src/dictionary/index.rs", "src/dictionary/pattern.rs",
                      "src/measure/angle.rs", "src/gui/dictionaries.rs", "src/gui/dictionaries/view.rs",
                      "src/gui/dictionaries/storage.rs", "src/gui/navigation.rs", "src/gui/examples.rs",
-                     "tests/user_dictionaries.rs", "tests/angles.rs",
+                     "src/gui/language.rs", "src/calendar/prose.rs",
+                     "tests/user_dictionaries.rs", "tests/angles.rs", "tests/phones.rs",
                      "tests/unit_dictionary.rs", "tests/technical_text.rs",
                      "tests/support/reference.rs", "build_support/messages.rs", "src/languages/mod.rs",
                      "locales/en-US.lang", "locales/ru-RU.lang", "locales/zh-CN.lang",

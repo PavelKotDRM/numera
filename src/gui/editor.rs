@@ -72,22 +72,24 @@ impl Desktop {
         let q = &mut self.request;
         if q.kind == Kind::Code {
             ui.label(bold(t.field_purpose(), 14., p.muted));
-            let mut purpose = q.context.get("purpose").map_or("code", String::as_str);
-            let before = purpose;
-            ComboBox::from_id_salt("purpose")
-                .width(ui.available_width())
-                .selected_text(labels::label(purpose))
-                .show_ui(ui, |ui| {
-                    for key in ["code", "phone"] {
-                        ui.selectable_value(&mut purpose, key, labels::label(key));
-                    }
-                });
-            if purpose != before {
-                if purpose == "code" {
-                    q.context.remove("purpose");
+            let mut phone = labels::phone(q);
+            let width = ((ui.available_width() - 12.) / 2.).min(110.);
+            if segment(
+                ui,
+                &mut phone,
+                &[(false, t.option_code()), (true, t.option_phone())],
+                width,
+            ) {
+                let default_input = matches!(&q.input, Input::Text(s) if s.is_empty() || s == labels::request_example(q));
+                if phone {
+                    q.context.insert("purpose".into(), "phone".into());
                 } else {
-                    q.context.insert("purpose".into(), purpose.into());
+                    q.context.remove("purpose");
                 }
+                if default_input {
+                    q.input = labels::request_example(q).into();
+                }
+                ui.ctx().request_repaint();
             }
             return;
         }
@@ -116,6 +118,8 @@ impl Desktop {
             return;
         }
         let old_form = q.form;
+        let phone = labels::phone(q);
+        let old_example = labels::request_example(q);
         if q.kind == Kind::Marking {
             let p = colors(ui);
             ui.horizontal_wrapped(|ui| {
@@ -131,22 +135,39 @@ impl Desktop {
                 );
             });
         } else {
-            let title = if q.direction == Direction::Parse {
+            let title = if phone && q.direction == Direction::Render {
+                t.phone_reading()
+            } else if q.direction == Direction::Parse {
                 t.input_form()
             } else {
                 t.output_form()
             };
             ui.label(bold(title, 14., colors(ui).muted));
+            let grouped = phone && q.locale == Locale::Ru;
+            let label = |form| {
+                if grouped && form == Form::Words {
+                    t.grouped_numbers()
+                } else {
+                    labels::form(form)
+                }
+            };
             ComboBox::from_id_salt("form")
                 .width(ui.available_width())
-                .selected_text(labels::form(q.form))
+                .height(380.)
+                .selected_text(label(q.form))
                 .show_ui(ui, |ui| {
                     for f in choices {
-                        ui.selectable_value(&mut q.form, f, labels::form(f));
+                        ui.selectable_value(&mut q.form, f, label(f));
                     }
                 });
         }
         if old_form != q.form {
+            if phone
+                && q.direction == Direction::Parse
+                && matches!(&q.input, Input::Text(s) if s == old_example)
+            {
+                q.input = labels::request_example(q).into();
+            }
             if matches!(q.form, Form::Ordinal | Form::Mixed) {
                 q.syntax = None;
             }
@@ -293,8 +314,7 @@ impl Desktop {
                     }
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.horizontal(|ui| {
-                            let small = ui.available_width() < 350.;
-                            ui.spacing_mut().button_padding.x = if small { 3. } else { 6. };
+                            ui.spacing_mut().button_padding.x = 6.;
                             segment(
                                 ui,
                                 &mut syntax,
@@ -305,7 +325,7 @@ impl Desktop {
                                     (Syntax::Unicode, "Unicode"),
                                     (Syntax::Text, crate::tr().text_label()),
                                 ],
-                                if small { 50. } else { 60. },
+                                60.,
                             );
                         });
                     });
@@ -326,7 +346,7 @@ impl Desktop {
             } else if q.kind == Kind::Expression && !reverse && !tex {
                 "sqrt(x^2+1)"
             } else {
-                labels::example(q.kind, q.locale, q.direction)
+                labels::request_example(q)
             };
             let long_text = matches!(q.kind, Kind::Text | Kind::Marking);
             if let Input::Text(raw) = &mut q.input {
@@ -428,11 +448,11 @@ impl Desktop {
                 ui.label(text(crate::tr().example_input(example), 15., p.muted));
             }
             if q.kind == Kind::Code {
-                let phone = q.context.get("purpose").is_some_and(|s| s == "phone");
+                let phone = labels::phone(q);
                 let hint = if reverse {
                     crate::tr().example_input(example)
                 } else if phone {
-                    crate::tr().phone_hint().into()
+                    labels::phone_hint(q)
                 } else {
                     crate::tr().code_hint().into()
                 };

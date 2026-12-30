@@ -1,11 +1,13 @@
 use crate::{
     engine::{Answer, Fault, Job, Res},
     number::unsigned,
-    words::{self, Gender, Gram, ru},
+    words::{self, Case, Gender, Gram, ru},
     *,
 };
 
+mod prose;
 mod time;
+pub(crate) use prose::in_text;
 
 const EN_MONTHS: [&str; 12] = [
     "January",
@@ -126,18 +128,27 @@ impl Date {
     }
 
     fn speak(self, l: Locale) -> Res<String> {
+        self.speak_in(l, Case::Nom)
+    }
+
+    fn russian_day(self, case: Case) -> String {
+        let day = ru::ordinal(
+            self.day as usize,
+            Gram {
+                gender: Gender::N,
+                case,
+                ..Gram::default()
+            },
+        );
+        format!("{day} {}", RU_MONTHS[self.month as usize - 1])
+    }
+
+    fn speak_in(self, l: Locale, case: Case) -> Res<String> {
         let i = self.month as usize - 1;
         Ok(match l.regional()?.family {
             Family::Russian => format!(
-                "{} {} {} года",
-                ru::ordinal(
-                    self.day as usize,
-                    Gram {
-                        gender: Gender::N,
-                        ..Gram::default()
-                    }
-                ),
-                RU_MONTHS[i],
+                "{} {} года",
+                self.russian_day(case),
                 ru::ordinal(self.year as usize, Gram::genitive())
             ),
             Family::American => format!(

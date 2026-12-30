@@ -1,5 +1,17 @@
 # Numera changelog
 
+## 0.7.0 · December 30, 2026 · local working build
+
+Rule set `1.6.0` keeps the seven desktop sections and 311 conversion profiles.
+
+- Added Russian phone dictation by groups and a digit-by-digit choice, US English zero and oh, Mandarin 幺 and 一, area codes in parentheses, leading zeros and extensions. The Codes section has a visible Phone switch. Plain numeric codes retain digit readings.
+- Added conservative phone detection to prose. Formatted international and domestic numbers and labelled telephone fields can be read in running text.
+- Corrected clock readings, especially American time and exact noon and midnight. Accepted single-digit hours, compact AM/PM and short UTC offsets in spoken form. Existing saved readings remain valid.
+- Reused the calendar and clock rules in technical prose, including Russian agreement in phrases like “с восьми часов до девятнадцати часов”. Explicit ratios and scales keep their mathematical reading.
+- Added standalone currency subunits, qualified US and euro cents, and Chinese readings for amounts below a yuan and whole-yuan amounts with an explicit fraction.
+- Preserved amounts, grouping and decimal separators, units and clock settings when changing the reading language. Generated readings can be refreshed without overwriting an edited draft.
+- Sized notation and phone selectors against the active font. Verified the Linux DejaVu Sans regression at a width of 924 points. Added tests for wide fonts, reversible readings and the three language packs.
+
 ## 0.6.0 · December 30, 2026 · local working build
 
 Rule set `1.5.0` covers 311 combinations across 18 input classes.

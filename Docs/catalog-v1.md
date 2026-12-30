@@ -1,6 +1,6 @@
 # Numera working catalog 1.4
 
-Revision of December 30, 2026 for rule set `1.5.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
+Revision of December 30, 2026 for rule set `1.6.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
 
 ## Reading the matrix
 
@@ -21,12 +21,12 @@ The [coverage tests](../tests/catalog.rs) check 241 forward and 70 reverse combi
 | ratio * | words ↔, numeric → | same | same | Two integers, right operand nonzero | M1, Z2, M3, M4 |
 | power * | words ↔, numeric → | same | same | `10^k` with integer k from −9999 to 9999 | M1, M3, M4 |
 | scientific * | words ↔, numeric → | same | same | Mantissa and exponent subject to the same bounds | L1, M1, M3, M4 |
-| date | words ↔ ?, numeric → | same | same | `calendar=gregorian`, `date_order=dmy/mdy`, years 0001–9999 | D1, Z3 |
-| time | words ↔, numeric → | same | same | `clock=h12/h24`, `timezone` | D1, Z3 |
-| currency | words ↔ ?, numeric → | same | same | `currency=RUB/USD/EUR/CNY`, at most two decimal places | L1, C1, Z3 |
+| date | words ↔ ?, numeric → | same | same | `calendar=gregorian`, `date_order=dmy/mdy`, years 0001–9999 | D1, D4, Z3 |
+| time | words ↔, numeric → | same | same | `clock=h12/h24`, `timezone` | D1, Z3, D2, D3 |
+| currency | words ↔ ?, numeric → | same | same | `currency=RUB/USD/EUR/CNY`, at most two decimal places | L1, C1, C2, Z3 |
 | unit | words ↔ ?, numeric → | same | same | Unit symbol, quantity with a symbol or a number with `context.unit` | U1–U4, L1, R2 |
-| code | words ↔, digits ↔, numeric → | same | same | `purpose=code/phone`, numeric digits only | L1, Z1, U5 |
-| text | words → | same | same | Prose, abbreviations, angles and quantities | U1–U5 |
+| code | words ↔, digits ↔, numeric → | same | same | `purpose=code/phone`, telephone extensions | L1, Z1, P1–P3 |
+| text | words → | same | same | Prose, abbreviations, angles, quantities, phone numbers, dates and times | U1–U5, D1–D4, P1–P4 |
 | marking | words →, digits → | same | same | Model numbers, Greek letters and optional factory dictionaries | U1–U5 |
 | identifier * | words ↔ | same | same | `pronunciation=letters/literal`, up to 32 characters | M1, M2, M3, M4 |
 | expression * | words ↔, evaluate ↔ | same | same | `syntax=latex/mathml/content_mathml/unicode/text`, `pronunciation` for reading, `bindings` and `variables` for [evaluation](evaluation.md) | M1, M2, M3, M4, M5 |
@@ -48,8 +48,11 @@ The [coverage tests](../tests/catalog.rs) check 241 forward and 70 reverse combi
 ## Applied formats
 
 - Dates accept `YYYY-MM-DD`, `DD.MM.YYYY`, `YYYY年M月D日`, `D/M/YYYY` or `M/D/YYYY`. When both field orders are valid and distinct the result includes both interpretations and their field order. `2024-02-29` reads as “двадцать девятое февраля две тысячи двадцать четвёртого года”, “February twenty-ninth, two thousand twenty-four” or “二零二四年二月二十九日”. The Gregorian calendar determines leap years and month lengths.
-- Times accept `HH:MM[:SS]` or `h:MM[:SS] AM/PM`, optionally with `Z`, `UTC` or `±HH:MM` through 14:00 inclusive. Lowercase `am` and `pm` and a `UTC` prefix on offsets are valid. A missing zone means local wall time. Named zones and zone conversion are outside scope. Readings include “два часа пять минут”, “two hours five minutes” and “两点零五分”, with an explicit period for h12. The machine format uses a 24-hour clock and preserves seconds when supplied.
+- Times accept one or two hour digits, two minute digits and optional seconds. Use `8:05`, `08:05:07`, `2:05 PM` or `2:05pm`. Periods in `a.m.` and `p.m.` are optional. A zone can be `Z`, `UTC` or `±HH:MM` through 14:00 inclusive. Offsets may have a UTC prefix. The output value uses 24 hours, preserves seconds and retains the offset. Missing zones mean local wall time. Named zones and zone conversion are outside scope.
+- For `02:05`, default readings are “два часа пять минут”, “two oh five AM” and “两点零五分”. American English uses the 12-hour clock by default. A clock setting overrides automatic selection. With `clock=h24` the English readings for `02:05` and `14:00` are “zero two zero five” and “fourteen hundred”. Seconds are spoken when present, including zero. The parser also recognizes clock readings from version 0.6.
+- With `clock=h12` or an explicit period, exact midnight and noon read as “полночь” and “полдень”, “midnight” and “noon”, or “午夜十二点整” and “中午十二点整”. Russian uses ночи at 00–04, утра at 05–11, дня at 12–17 and вечера at 18–23. Mandarin uses 午夜 at 00, 凌晨 at 01–05, 上午 at 06–11, 中午 at 12, 下午 at 13–17 and 晚上 at 18–23. These boundaries are reading preferences. Mandarin reverse input also accepts 半, 一刻 and 三刻.
 - Currency accepts a code or symbol before or after a number, or a `currency` field. In this catalog `₽ $ € ¥` denote RUB, USD, EUR and CNY respectively. An amount without a designator requires an ISO code in context. Minor units are kopecks, cents, cents and fen. Chinese CNY uses 元, 角 and 分. `1.05 USD` reads as “один доллар пять центов”, “one dollar and five cents” or “一美元五美分”. A supplied fraction is padded to two digits in source mode (`1.2 USD` → `1.20 USD`). Excess precision is rejected.
+- Amounts below one major unit can be read as kopecks, US cents, euro cents or fen. Standalone “five cents” and “пять центов” require a choice of USD or EUR. Chinese `0.05 CNY` gives “五分”, `2.05 CNY` gives “两元零五分” and `2.00 CNY` gives “两元整”. Source mode distinguishes `2.00` from `2` and keeps additional leading zeros.
 - Supply a unit after the number or via `unit`. Symbols are case-sensitive. `m² m³ m/s²` also accept powers written using `^`. Russian integers agree with the noun, while fractions take genitive singular. English distinguishes singular and plural. Chinese units are invariant. Chinese `一千米` and `两千克` can have two number boundaries. Pass `unit` to select the intended one.
 
 ### Measurements and symbols
@@ -77,7 +80,10 @@ A selection from the dictionary follows.
 - `text` and `marking` retain the original in `source` and `value`. Both support technical prose, line breaks, Greek letters, measurements, dimensions and `α=30°`. Neither has a general inverse. Ordinary text leaves mixed words such as `ВП14-12М2` unchanged.
 - Only `marking` splits letter and number fields. `form=words` reads groups, including a complete numeric marking such as `14-12`. `form=digits` spells out individual digits. [Custom dictionaries](dictionaries-ru.md) can provide explicit field expansions, exact readings and templates.
 - In `marking`, `ВП14-12М2` reads as “ВП четырнадцать двенадцать М два”, “ВП fourteen twelve М two” or “ВП 十四 十二 М 二”. A field separator has no arithmetic meaning. English and Cyrillic letter runs keep their original spelling. `X007β12` retains both leading zeros. `Ω12` contains omega, while `12 Ω` measures resistance.
-- Numeric codes accept an optional leading plus and spaces or hyphens between digit groups. With `purpose=phone`, Chinese reads 1 as 幺. Parsed codes drop grouping. Chinese also accepts 〇 for zero. Mathematical identifiers retain their own grammar.
+- Numeric codes accept an optional leading plus and spaces or hyphens between digit groups. They always read individual digits. Chinese accepts 〇 for zero. Mathematical identifiers retain their own grammar.
+- For `purpose=phone`, parentheses around the area code, dashes, spaces and dots are supported. A leading plus and all digits are retained. The value drops formatting and separates an optional extension with `;ext=`. This is a pronunciation aid and does not check number assignment. In Russian, commas mark groups of one to three digits. A compact Russian national number beginning with 7 or 8 uses groups of 1, 3, 3, 2 and 2. `form=digits` reads each digit separately. US English reads zero and accepts oh. Chinese uses 加 for plus and 幺 for one, also accepting 一 and the earlier 正 prefix. See the [examples](phones-ru.md).
+- Prose reads telephone fields following labels such as “тел.”, “phone” and “电话” or when the format indicates a phone number. English also recognizes `202-555-0100`, and Chinese recognizes `138 0013 8000` and `010-1234-5678` (P4). Unlabelled continuous integers and thousands groups remain ordinary numbers. Use the dedicated phone setting for ambiguous numbers.
+- Prose reuses the date and clock readers for complete fields, including `2024-02-29`, `29.02.2024`, `2024年2月29日` and `14:30`. A named Russian date can use a neuter ordinal for the day or an inflected form in context (D4). Explicit scales and ratios such as “ratio 12:30” and `2∶3` use the ratio reader. A bare field with a colon can be ambiguous. Use `time`, `date` or `ratio` to specify the intended meaning and obtain diagnostics for invalid fields.
 - [Identifiers and expressions](math-v1.md) have a bounded grammar. Free-form speech outside the grammar yields a typed error.
 
 ### Mode scope

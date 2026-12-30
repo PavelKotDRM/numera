@@ -262,6 +262,40 @@ pub fn globe_icon() -> Atom<'static> {
     })
 }
 
+fn label_width(ui: &Ui, s: &str, size: f32) -> f32 {
+    let font = FontId::new(size, FontFamily::Name("semibold".into()));
+    ui.painter()
+        .layout_no_wrap(s.to_owned(), font, WHITE)
+        .size()
+        .x
+        .ceil()
+}
+
+// A button's minimum width is not an upper bound. In particular, DejaVu
+// Sans Bold needs more room for notation labels than Segoe UI. Keep the
+// normal metrics where they fit, compact the padding before shrinking type,
+// and wrap as a last resort. An oversized column widens both egui columns.
+fn segment_metrics<T>(ui: &Ui, choices: &[(T, &str)], min_width: f32) -> (f32, f32, f32) {
+    let n = choices.len() as f32;
+    let available = ui.available_width() - 8. - 3. * (n - 1.) - 1.;
+    let padding = ui.spacing().button_padding.x;
+    for (width, pad, size) in [
+        (min_width, padding, 15.),
+        (0., 3., 15.),
+        (0., 3., 14.),
+        (0., 2., 13.),
+    ] {
+        let total: f32 = choices
+            .iter()
+            .map(|(_, label)| (label_width(ui, label, size) + 2. * pad).max(width))
+            .sum();
+        if total <= available {
+            return (width, pad, size);
+        }
+    }
+    (0., 2., 13.)
+}
+
 pub fn segment<T: Copy + PartialEq>(
     ui: &mut Ui,
     current: &mut T,
@@ -270,13 +304,15 @@ pub fn segment<T: Copy + PartialEq>(
 ) -> bool {
     let p = colors(ui);
     let mut changed = false;
+    let (width, padding, size) = segment_metrics(ui, choices, width);
     Frame::new()
         .fill(p.track)
         .corner_radius(12)
         .inner_margin(4)
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
+                ui.spacing_mut().button_padding.x = padding;
                 let rtl = ui.layout().prefer_right_to_left();
                 for i in 0..choices.len() {
                     let (value, label) = choices[if rtl { choices.len() - 1 - i } else { i }];
@@ -288,16 +324,19 @@ pub fn segment<T: Copy + PartialEq>(
                         p.panel
                     };
                     let selected_fg = if dark { WHITE } else { p.accent };
-                    let b =
-                        Button::new(bold(label, 15., if active { selected_fg } else { p.muted }))
-                            .min_size(vec2(width, 34.))
-                            .fill(if active {
-                                selected_bg
-                            } else {
-                                Color32::TRANSPARENT
-                            })
-                            .stroke(Stroke::NONE)
-                            .corner_radius(9);
+                    let b = Button::new(bold(
+                        label,
+                        size,
+                        if active { selected_fg } else { p.muted },
+                    ))
+                    .min_size(vec2(width, 34.))
+                    .fill(if active {
+                        selected_bg
+                    } else {
+                        Color32::TRANSPARENT
+                    })
+                    .stroke(Stroke::NONE)
+                    .corner_radius(9);
                     if ui
                         .add(b)
                         .on_hover_cursor(CursorIcon::PointingHand)

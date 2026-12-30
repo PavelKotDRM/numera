@@ -16,6 +16,8 @@ The files under `.github` are ready for a future push. This delivery is local. N
 
 The workflows use a read-only repository token for CI and disable persisted checkout credentials. The program checks use a loopback address and a temporary port. The GUI is built and its widgets are exercised with synthetic egui frames, so CI can run without an interactive desktop. A native interactive window still warrants a manual check for each OS. Build artifacts are retained for 14 days.
 
+The layout checks cover the transition to two columns at 920 points, including a 924-point frame in each interface language. The notation selector measures the active font and fits its labels to the available column. A second test uses wider glyphs to cover the DejaVu Sans overflow even on machines with different system fonts.
+
 The Linux verifier checks the dependency index for AccessKit, AT-SPI and zbus 6 or later. It rejects the three [retired crates](acceptance.md#dependency-health-and-resource-limits). After checking file hashes, it starts the packaged GUI in Xvfb with a private D-Bus session and a temporary home. The [accessibility check](../scripts/check_atspi.py) reads the [AT-SPI cache](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Cache.html) until Numera, all seven task buttons, My dictionaries and JSON appear. A missing tree, early exit or timeout fails the job.
 
 Once the workflows have been pushed and Actions is enabled, inspect **Actions → Build and verify**. The build summary includes OS, architecture, hosted image identifiers, tool versions and archive hashes. Use **Verified builds** as the required status check in the default branch ruleset after the first successful run. This repository setting is separate from the workflow files.
@@ -54,11 +56,11 @@ Use `--native` only on trusted files. Omit both execution flags to verify hashes
 
 ```sh
 # Linux x64
-python scripts/verify_package.py --native --atspi target/Numera-0.6.0-linux-x64.tar.gz target/Numera-0.6.0-source.zip
+python scripts/verify_package.py --native --atspi target/Numera-0.7.0-linux-x64.tar.gz target/Numera-0.7.0-source.zip
 # Windows x64
-python scripts/verify_package.py --native target/Numera-0.6.0-windows-x64.zip
+python scripts/verify_package.py --native target/Numera-0.7.0-windows-x64.zip
 # Apple Silicon
-python scripts/verify_package.py --native target/Numera-0.6.0-macos-arm64.tar.gz
+python scripts/verify_package.py --native target/Numera-0.7.0-macos-arm64.tar.gz
 ```
 
 Use `actionlint .github/workflows/ci.yml .github/workflows/release.yml` to check workflow syntax locally. [The Dependabot schema](https://www.schemastore.org/dependabot-2.0.json) can validate the parsed YAML. These checks do not establish that a hosted run occurred.

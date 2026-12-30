@@ -1,4 +1,29 @@
-# Verification of Numera 0.6.0
+# Verification of Numera 0.7.0
+
+December 30, 2026 · rule set `1.6.0` · Rust 1.101.0 · Windows x64 and Ubuntu 24.04 x64.
+
+The [telephone guide](phones-ru.md) shows the spoken forms and round trips. The [coverage matrix](catalog-v1.md) and [language references](sources-v1.md) document the 18 input types across seven sections. In **Codes** choose **Phone** to dictate an unformatted number. In prose, an unlabelled integer remains an integer.
+
+## Local checks for 0.7.0
+
+| Check | Result |
+| --- | --- |
+| Release tests | Windows x64 with the static CRT and native Ubuntu x64 each passed 220 tests with all features. The standalone library suite passed 182 tests. Windows used 20,000 cases per property across 21 properties, including phone numbers, calendar fields in prose, grammar, arithmetic and mathematical notation |
+| Width regression | Reproduced the previous Russian integer footer at x = 943.2 on a 924-point viewport using DejaVu Sans. Measuring the controls against the active font moved the right edge to 888.0, leaving the intended 36-point margin. The original boundary assertion remains in force in `gui::tests::quick_examples_and_navigation_fit_all_three_interfaces`. A separate wide-font test exercises the notation and phone selectors across three interface languages |
+| Phone dictation | Tested grouping, international and trunk prefixes, area codes, leading zeros, extensions, alternatives, invalid input and unlabelled numbers in prose. An independent set of 12,000 CLI checks compared readings and recovered numbers for all triples 000–999 and pairs 00–99, across three languages and three layouts |
+| Language and agreement | Changed the reading language on examples of all 18 types. Verified preservation of amounts, currencies, significant zeros, decimal separators, Russian case and gender, units, clock preferences, time zones, bindings, edited drafts and original input on return |
+| Date, time and money | Round-tripped 8,640 minute readings across the 12- and 24-hour clocks in three languages. Exercised 2,400 combinations of 100 minor-unit amounts, two whole amounts, four currencies and three languages. Checked noon, midnight, offsets, Russian date inflection, scales, and both readings of 2 in Chinese |
+| Interfaces | Checked the live Windows desktop with a separate dictionary directory, including the initial angle, the same phone number in both directions across languages, rubles and kopecks, number formats and formula previews. Started the Linux desktop under Xvfb and verified that AT-SPI exposed all seven sections, the dictionary editor entry point and JSON |
+| Schemas | Draft 2020-12 validation passed for 765 valid requests, 38 expected rejections and 803 replies. The shared catalog has 241 forward and 70 reverse profiles |
+| Reference material | Reproduced the offline gallery of 30 formulas and the dictionary of 2,505 units, 14,384 spellings and 597 OKEI codes. The MathML 3 schemas accepted 1,376 exported expressions and 60 formula displays |
+| Quality | Passed formatting, Clippy with and without default features, documentation with warnings treated as errors, isolated builds of the CLI, HTTP and GUI features, five Python verification tests and 2,125 named character references. The offline audit checked 434 dependencies against 1,711 cached advisories |
+| Local packages | Checked the internal hashes of all three packages. Tested CLI and HTTP on Windows and Linux including all 52 JSON Lines examples, 18 guide commands on Windows, the extracted source tree and both generated HTML pages |
+
+The local packages are unsigned. The Linux package was cross-compiled and tested separately on Ubuntu. The native Ubuntu build also ran `cargo test --release --locked --all-features` through the [CI script](ci.md). The Apple Silicon target passed type checking only. No macOS build was linked or launched, and no workflow or release was published to GitHub.
+
+---
+
+# Archived verification of Numera 0.6.0
 
 December 30, 2026 · rule set `1.5.0` · Windows x64, MSVC · Rust 1.101.0.
 

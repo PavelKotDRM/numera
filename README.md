@@ -2,7 +2,7 @@
 
 Numera reads, converts and evaluates mathematical expressions written in LaTeX, Presentation MathML, Content MathML or Unicode. It reads numbers and formulas in Russian, US English and Simplified Chinese, and recovers expressions from their written readings. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
 
-Package `0.6.0` uses rules `1.5.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
+Package `0.7.0` uses rules `1.6.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
 
 ## Open the desktop app
 
@@ -29,9 +29,13 @@ The app opens on **Text** with `α=30°`. Choose a task in the top row. Each inp
 
 The **JSON** editor accepts complete requests, including `f32` and `f64` values. Try a line from [examples/queries.jsonl](examples/queries.jsonl). Changing direction reuses a compatible result. Switching back before editing restores the original request and spelling.
 
+The reading language controls how to interpret separators. When switching languages, the app preserves the value of a valid numeric field. Russian `1,234` in **Decimal** becomes `1.234` in English. English `1,234` in **Integer** becomes `1 234` in Russian. Switching back restores the original spelling. Prose and formula source keep their own punctuation. Each draft also remembers language-specific grammar such as the gender and case of a Russian ordinal.
+
 ## Measurements and technical text
 
-Use **Text** for prose, abbreviations, measurements and angles. It preserves mixed words like `ВП14-12М2`. Choose **Markings** for a model number or a whole nameplate. **Number groups** reads `14-12` as “fourteen twelve”. **Digit by digit** reads “one four one two”. **Codes** handles digits and phones. **Quantities** accepts an isolated unit or a quantity. The [offline dictionary](Docs/units.html) shows all names and example readings side by side. See the [Russian guide to measurements and markings](Docs/units-ru.md) for examples and the [lookup API](Docs/api-v1.md#unit-lookup) for integration.
+Use **Text** for prose, abbreviations, measurements and angles. It preserves mixed words like `ВП14-12М2`. Choose **Markings** for a model number or a whole nameplate. **Number groups** reads `14-12` as “fourteen twelve”. **Digit by digit** reads “one four one two”. **Quantities** accepts an isolated unit or a quantity. The [offline dictionary](Docs/units.html) shows all names and example readings side by side. See the [Russian guide to measurements and markings](Docs/units-ru.md) for examples and the [lookup API](Docs/api-v1.md#unit-lookup) for integration.
+
+Choose **Codes → Phone** for [telephone numbers](Docs/phones-ru.md). Russian reads `+7 (495) 123-04-00` as “плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль”. Choose **Digit by digit** to dictate every digit. American English accepts *zero* and *oh*, Mandarin 幺 and 一. All three preserve the international plus, zeros and extensions. **Codes → Code** always reads digits individually.
 
 | Input | Русский | English | 中文 |
 | --- | --- | --- | --- |
@@ -70,6 +74,9 @@ To export Strict Content MathML, choose **Strict** under **Content MathML profil
 | Chinese words to digits | `一万零一` | `10001` |
 | English date | `29.02.2024` | February twenty-ninth, two thousand twenty-four |
 | Russian currency | `1,02 ₽` | один рубль две копейки |
+| Russian telephone | `123-04-00 доб. 005` | сто двадцать три, ноль четыре, ноль ноль, добавочный ноль ноль пять |
+| US English time | `14:05` | two oh five PM |
+| Chinese currency | `0.05 CNY` | 五分 |
 | English code | `007` | zero zero seven |
 | Russian expression | `x+2` | икс плюс два |
 | MathML to LaTeX | `<math><msqrt><mi>x</mi></msqrt></math>` | `\sqrt{x}` |
@@ -118,6 +125,9 @@ numera render '2 мА' -k unit -l en-US --plain
 numera render '2' -k unit --set 'unit=кВт·ч' -l zh-CN --plain
 numera units '千瓦' -l ru-RU
 numera render 2 --set noun=книга --set case=nominative --plain
+numera render -l ru-RU -k code --set purpose=phone '+7 (495) 123-04-00' --plain
+numera parse -l en-US -k code --set purpose=phone 'five five five oh one oh oh' --plain
+numera render -l zh-CN -k code --set purpose=phone '110转105' --plain
 numera --ui-language ru-RU render 4 -k ordinal -f mixed --interactive
 numera parse 'twenty-one' -l en-US
 numera parse 'three quarters' -l en-US -k fraction --syntax latex --plain

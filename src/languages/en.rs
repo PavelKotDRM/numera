@@ -101,7 +101,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Power => "ten to the power of minus three",
             Scientific => "two times ten to the power of three",
             Date => "May first, two thousand twenty-four",
-            Time => "two hours five minutes",
+            Time => "two oh five AM",
             Currency => "two dollars and five cents",
             Unit => "ninety kilometers per hour",
             Code => "zero zero seven",

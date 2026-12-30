@@ -1,4 +1,4 @@
-use crate::{Direction, Form, Kind, Locale, Section};
+use crate::{Direction, Form, Kind, Locale, Request, Section};
 
 pub fn section(s: Section) -> &'static str {
     let t = crate::tr();
@@ -108,6 +108,47 @@ pub fn label(k: &str) -> &str {
 
 pub fn example(k: Kind, l: Locale, d: Direction) -> &'static str {
     l.example(k, d).unwrap_or_default()
+}
+
+pub fn phone(q: &Request) -> bool {
+    q.kind == Kind::Code && q.context.get("purpose").is_some_and(|s| s == "phone")
+}
+
+pub fn phone_hint(q: &Request) -> String {
+    let t = crate::tr();
+    if q.form != Form::Words {
+        return t.phone_hint().to_owned();
+    }
+    let detail = match q.locale {
+        Locale::Ru => t.phone_groups_hint(),
+        Locale::Zh => t.phone_one_hint(),
+        _ => t.phone_zero_hint(),
+    };
+    format!("{} {detail}", t.phone_hint())
+}
+
+pub fn phone_example(l: Locale, d: Direction, form: Form) -> &'static str {
+    match (l, d) {
+        (Locale::Ru, Direction::Render) => "+7 (495) 123-04-00",
+        (Locale::Ru, Direction::Parse) if form == Form::Digits => {
+            "плюс семь четыре девять пять один два три ноль четыре ноль ноль"
+        }
+        (Locale::Ru, Direction::Parse) => {
+            "плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль"
+        }
+        (Locale::Zh, Direction::Render) => "+86 138 0013 8000",
+        (Locale::Zh, Direction::Parse) => "加八六幺三八零零幺三八零零零",
+        (_, Direction::Render) => "+1 (202) 555-0100",
+        (_, Direction::Parse) => "plus one two zero two five five five zero one zero zero",
+    }
+}
+
+pub fn request_example(q: &Request) -> &'static str {
+    if phone(q) {
+        phone_example(q.locale, q.direction, q.form)
+    } else {
+        example(q.kind, q.locale, q.direction)
+    }
 }
 
 /// Example button label uses the same mixed-form rules as the conversion.

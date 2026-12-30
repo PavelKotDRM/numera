@@ -3,6 +3,13 @@
 use super::*;
 
 impl Desktop {
+    pub(super) fn phone_request(&self) -> Request {
+        let mut item = self.example_request(Kind::Code);
+        item.context.insert("purpose".into(), "phone".into());
+        item.input = labels::request_example(&item).into();
+        item
+    }
+
     pub(super) fn quick_examples(&self) -> Vec<Request> {
         use Kind::*;
         let q = &self.request;
@@ -18,6 +25,9 @@ impl Desktop {
                 item.form = Form::Mixed;
             }
             examples.push(item);
+        }
+        if section == Section::Codes && q.locale.pack().regional.is_some() {
+            examples.push(self.phone_request());
         }
         if q.direction == Direction::Parse || q.locale.pack().regional.is_none() {
             return examples;
@@ -50,7 +60,7 @@ impl Desktop {
             ],
             Section::Measurements => &[(Unit, "2 µF"), (Unit, "5 N·m⁻²"), (Unit, "−20 °C")],
             Section::Calendar => &[(Date, "2026-12-31"), (Time, "09:30:45")],
-            Section::Codes => &[(Code, "014-82"), (Code, "+1 202 555 0100")],
+            Section::Codes => &[(Code, "014-82")],
             Section::Mathematics => &[
                 (Expression, "α=30°"),
                 (Expression, "∫₀¹ x² dx"),
@@ -61,9 +71,6 @@ impl Desktop {
         for &(kind, s) in more {
             let mut item = Request::new(s, q.locale, kind);
             item.ui_language = q.ui_language;
-            if kind == Code && s.starts_with('+') {
-                item.context.insert("purpose".into(), "phone".into());
-            }
             examples.push(item);
         }
         examples
