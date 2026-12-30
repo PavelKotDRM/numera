@@ -1,0 +1,67 @@
+[package]
+name = "numera"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.101"
+license = "Apache-2.0"
+description = "Exact numeric and mathematical notation for Russian, US English and Simplified Chinese"
+default-run = "numera"
+
+[[bin]]
+name = "numera"
+path = "src/bin/numera.rs"
+required-features = ["cli"]
+
+[[bin]]
+name = "numera-http"
+path = "src/bin/http.rs"
+required-features = ["http"]
+
+[[bin]]
+name = "numera-gui"
+path = "src/bin/gui.rs"
+required-features = ["gui"]
+
+[features]
+default = ["cli", "http", "gui"]
+cli = ["dep:clap"]
+http = ["dep:axum", "dep:tokio", "dep:subtle"]
+gui = ["dep:eframe", "dep:ico", "dep:winresource", "dep:sys-locale"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+schemars = "1"
+roxmltree = "0.21"
+sys-locale = { version = "0.3", optional = true }
+num-bigint = "0.5"
+num-traits = "0.2"
+num-integer = "0.1"
+clap = { version = "4.6", features = ["derive","string"], optional = true }
+axum = { version = "0.8", optional = true, default-features = false, features = ["http1", "json", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "sync"], optional = true }
+subtle = { version = "2", optional = true }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "system_fonts", "glow", "persistence", "wayland", "x11"], optional = true }
+
+[target.'cfg(windows)'.build-dependencies]
+ico = { version = "0.6", optional = true }
+winresource = { version = "0.1.34", default-features = false, optional = true }
+
+[dev-dependencies]
+proptest = "1"
+tower = { version = "0.5", features = ["util"] }
+
+[profile.dev]
+debug = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Temporary compatibility bridge for AccessKit/accesskit#881. Keep AT-SPI
+# enabled on Linux. All shared AccessKit types must come from the same source.
+[patch.crates-io]
+accesskit = { git = "https://github.com/intergrado/accesskit.git", rev = "562c67db4d5458aaa33d6169e706507e7814350e" }
+accesskit_consumer = { git = "https://github.com/intergrado/accesskit.git", rev = "562c67db4d5458aaa33d6169e706507e7814350e" }
+accesskit_unix = { git = "https://github.com/intergrado/accesskit.git", rev = "562c67db4d5458aaa33d6169e706507e7814350e" }
+atspi = { git = "https://github.com/odilia-app/atspi.git", rev = "f17d9336d570e04059874953deec0dd44091d7ee" }
+atspi-common = { git = "https://github.com/odilia-app/atspi.git", rev = "f17d9336d570e04059874953deec0dd44091d7ee" }

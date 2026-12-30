@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Runner images roll forward via the *-latest labels. This updates the
+  # executable actions, including the full commit pins in both workflows.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:10"
+      timezone: Etc/UTC
+    groups:
+      official-actions:
+        patterns:
+          - "actions/*"
+  - package-ecosystem: cargo
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:30"
+      timezone: Etc/UTC
+    groups:
+      compatible-crates:
+        update-types:
+          - minor
+          - patch

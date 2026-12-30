@@ -1,0 +1,159 @@
+# Numera API v1
+
+Rules `1.1.0` ship with package `0.2.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
+
+## Request
+
+| Field | Type and purpose |
+| --- | --- |
+| `locale` | Required reading locale, `ru-RU`, `en-US` or `zh-CN` |
+| `kind` | Required input class from the [coverage matrix](catalog-v1.md) |
+| `input` | Required UTF-8 string, signed JSON integer in i64 range or object with exactly one `f32` or `f64` field. Reverse parsing takes a string |
+| `ui_language` | Interface language for messages, questions and labels. Independent of `locale`. The three shipped language tags are supported |
+| `direction` | `render` by default, `parse` to recover a value |
+| `form` | `words` by default. Depending on class and direction, alternatives include `digits`, `ordinal`, `mixed`, `collective`, `numeric`, `latex`, `mathml` and `evaluate`. On reverse requests this is the form being read |
+| `mode` | `source` by default. `value` normalizes the notation |
+| `syntax` | Optional `latex`, `mathml` or `text` for the [mathematical classes](notation-v1.md). Selects the input grammar in `render` or the output representation in `parse` |
+| `float` | Binary numbers only. Defaults to `{"policy":"shortest"}`. For fixed precision use e.g. `{"policy":"fixed","places":2}` |
+| `context` | String keys and string values, initially empty. See `numera catalog` or `GET /v1/catalog` for fields per profile |
+
+Unknown names and repeated fields are rejected. The schema checks data types, ranges, applicable forms, context field names and enumerated values. The engine checks required attributes, UTF-8 byte lengths, morphology, calendar validity and agreement with the source. JSON Schema may treat `1.0` and `1` as the same integer. For floating-point semantics, send a string or the explicit object `{"f64":1.0}`.
+
+Use strings for integers outside i64, significant zeros, negative zero and locale-specific separators. Typed floats apply to `decimal`, `unit`, `currency` and `percent`. A typed percentage is already in percentage points. A percentage string must include `%`. A currency amount or measurement without a symbol needs `context.currency` or `context.unit`.
+
+The CLI and library use English for messages by default. The CLI accepts `--ui-language`. HTTP supports the `Accept-Language` request header. An explicit `ui_language` in a valid JSON request takes precedence over the transport preference. Invalid JSON, unsupported endpoints and other errors before a request is decoded use the transport language. Serde, the operating system and command-line parsing may contribute technical details in their own language. Keys, error codes, field values and machine-readable rules remain stable.
+
+### Exchange LaTeX and MathML
+
+```json
+{"locale":"en-US","kind":"expression","input":"\\frac{x^{2}+1}{2}","syntax":"latex","form":"mathml"}
+```
+
+```json
+{"locale":"zh-CN","ui_language":"en-US","kind":"expression","input":"<math><msqrt><mi>x</mi></msqrt></math>","syntax":"mathml","form":"latex"}
+```
+
+```json
+{"locale":"ru-RU","kind":"fraction","input":"три четвёртых","direction":"parse","syntax":"latex"}
+```
+
+The first request returns MathML in `text`. The second returns `\sqrt{x}`. The last recovers `value="3/4"` and `text="\frac{3}{4}"` in display notation. Select `form=words` to read a formula. Use `form=evaluate` for exact arithmetic. Neither exchange nor verbal reading evaluates the expression.
+
+### Clarification example
+
+Submit an ordinal request without the agreement features.
+
+```json
+{"locale":"ru-RU","kind":"ordinal","input":"4","form":"mixed"}
+```
+
+The current rules return a list of required fields.
+
+```json
+{
+  "status": "needs_context",
+  "fields": [
+    {
+      "field": "case",
+      "reason": "Choose the grammatical case of the numeral",
+      "allowed": ["nominative","genitive","dative","accusative","instrumental","prepositional"],
+      "examples": ["nominative"]
+    },
+    {
+      "field": "gender",
+      "reason": "Choose the gender of the associated word",
+      "allowed": ["masculine","feminine","neuter"],
+      "examples": ["feminine"]
+    }
+  ],
+  "applied_context": {},
+  "rules_version": "1.1.0"
+}
+```
+
+Ask for the values identified by `fields[].field`. An empty `allowed` list accepts free text. Examples provide hints. Resubmit the original request with the missing `context` values. A later question can depend on an earlier answer, such as animacy in the accusative case. Omit gender when selecting plural.
+
+```json
+{"locale":"ru-RU","kind":"ordinal","input":"4","form":"mixed","context":{"case":"dative","gender":"masculine"}}
+```
+
+```json
+{
+  "status": "complete",
+  "text": "4-му",
+  "value": "4",
+  "source": "4",
+  "alternatives": [],
+  "applied_context": {"case":"dative","gender":"masculine"},
+  "rules": ["ru-RU.ordinal.mixed","mode.source"],
+  "rules_version": "1.1.0"
+}
+```
+
+`source` retains the input string or the decimal representation after rounding a typed value. `value` is a precision-preserving string. Mathematical classes include `notation.latex` and `notation.mathml`. For formulas, `ast` is the source tree. Nodes use `type` values `number`, `identifier`, `unary`, `binary`, `group`, `fraction`, `root` or `call`. In evaluation mode `value` can be a reduced rational fraction. `notation` still describes the original expression. `alternatives` lists `label` and `text` pairs.
+
+To request citation agreement explicitly, send `"context":{"profile":"citation"}`. For known nouns, the engine verifies gender, animacy and inflection. For an unknown lemma, supply `noun_form` and any requested grammatical features. Avoid carrying `applied_context` over to a different number. It may include fields derived for the previous value.
+
+### Ambiguity and errors
+
+A failure has `status=error` and an `error` object with `code`, `message`, `rules_version`, and optionally `field` and `candidates`. For example, `03/04/2025` with `kind=date` yields `2025-04-03` and `2025-03-04`. Merge the selected candidate's `context` into the original request and retry. For `两千米`, use `unit` to disambiguate. When a candidate has no context, submit the selected `value` in the `render` direction. The client decides which interpretation to use.
+
+| Code | Meaning and response |
+| --- | --- |
+| `invalid_format` | Check the JSON, separators, symbols and input type |
+| `invalid_context` | Check the applicable fields and allowed values |
+| `context_conflict` | Resolve contradictory attributes or a conflict with the source |
+| `ambiguous` | Present alternatives together with the reason for each |
+| `unsupported` | Select a construct from the catalog |
+| `undefined` | Undefined operation, such as division by zero |
+| `limit_exceeded` | Check `field` and the [resource table](catalog-v1.md). Reduce size, complexity or request frequency |
+| `unauthorized`, `internal` | Check authentication or service health |
+
+### Binary precision
+
+The `shortest` policy round-trips the binary value when parsed back into the same type. `fixed` takes 0–18 decimal places and rounds to nearest, breaking ties in favor of an even final digit. For example, `1.125` becomes `1.12` with two places. An `f64` cannot retain the original spelling `1.1250`. NaN and infinities are rejected. Currency strings with more than two fractional digits fail. Use `fixed` to request rounding of a typed binary value before monetary conversion.
+
+```json
+{"locale":"en-US","kind":"decimal","input":{"f32":1.125},"float":{"policy":"fixed","places":2}}
+```
+
+## Transports
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /v1/convert` | One UTF-8 request with `Content-Type: application/json` |
+| `GET /v1/schema` | An object containing `rules_version`, `request` and `response` |
+| `GET /v1/catalog` | `limits`, reading `languages`, `ui_languages` and `entries` by `locale` and `kind`. Each profile lists fields and a `parse` flag for reverse support. Entries include examples and available syntaxes |
+| `GET /health` | Process status and rule version |
+
+`200` covers `complete` and `needs_context`. Format errors use `400`, authentication `401`, route or method errors `404` or `405`, timeout `408`, conflicts and ambiguity `409`, size or core limits `413`, unsupported content type `415` and other semantic failures `422`. Rate or concurrency limits return `429`. Internal handler failures return `500`.
+
+The default address is `127.0.0.1:8787`. Set `NUMERA_BIND` to override it. The token is optional on loopback and compulsory on external addresses. When `NUMERA_TOKEN` is present, all routes expect `Authorization: Bearer <token>`. Use 32–256 printable ASCII characters without spaces. Use a random secret from a secret store and keep it out of URLs and logs.
+
+The service speaks HTTP/1 without built-in TLS. Before exposing it across networks, configure TLS termination on a reverse proxy, address filtering, header and connection time limits and per-client quotas. Process limits are shared across clients and endpoints. See the [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+
+The CLI accepts `--context` with a JSON object and repeatable `--set key=value` flags. Interactive mode sends questions to stderr and reads answers from stdin. Each batch line uses the same contract, including after a size or format error. The exit code prioritizes failures over clarification requests.
+
+## Rust
+
+```rust
+use numera::{Context, Kind, Locale, Options, Outcome, Syntax, parse_words, read_expression};
+
+fn main() -> Result<(), numera::Error> {
+    let o = Options { kind: Kind::Unit, ..Options::default() };
+    let ctx = Context::from([("unit".to_owned(), "km".to_owned())]);
+    if let Outcome::Complete(a) = parse_words("两千米", Locale::Zh, o, ctx)? {
+        assert_eq!(a.value, "2 km");
+    }
+    let expr = read_expression(r"\sqrt{x^2+1}", Syntax::Latex, Locale::Ru,
+                               Options::default(), Context::new())?;
+    if let Outcome::Complete(a) = expr {
+        assert!(a.ast.is_some());
+    }
+    Ok(())
+}
+```
+
+## Versioning
+
+`/v1` specifies the major wire contract. Additional optional response fields and catalog entries can be introduced compatibly. Clients should ignore unfamiliar response fields and check `rules_version`. Incompatible request changes require a new major API version. The Rust package may introduce source-level changes in a minor release until 1.0. Dictionary, standard and example changes are recorded in the [changelog](../CHANGELOG.md). Use the same build, `Cargo.lock` and rule version for reproducibility.

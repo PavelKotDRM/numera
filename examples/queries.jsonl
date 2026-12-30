@@ -1,0 +1,12 @@
+{"locale":"ru-RU","kind":"decimal","input":"-0012,50"}
+{"locale":"ru-RU","kind":"integer","input":"2","context":{"case":"nominative","noun":"книга"}}
+{"locale":"ru-RU","kind":"ordinal","form":"mixed","input":"4","context":{"case":"dative","gender":"masculine"}}
+{"locale":"en-US","kind":"integer","input":"twenty-one","direction":"parse"}
+{"locale":"en-US","kind":"decimal","input":{"f64":1.125},"float":{"policy":"fixed","places":2}}
+{"locale":"zh-CN","kind":"currency","input":"2.05 CNY"}
+{"locale":"zh-CN","kind":"unit","direction":"parse","input":"两千米","context":{"unit":"km"}}
+{"locale":"ru-RU","kind":"expression","input":"\\sqrt{x^{2}+1}","syntax":"latex"}
+{"locale":"en-US","kind":"expression","input":"1/2+1/3","form":"evaluate"}
+{"locale":"en-US","ui_language":"ru-RU","kind":"expression","input":"<math><mfrac><mi>x</mi><mn>2</mn></mfrac></math>","syntax":"mathml","form":"latex"}
+{"locale":"zh-CN","ui_language":"en-US","kind":"expression","input":"\\sqrt{x^{2}+1}","syntax":"latex","form":"mathml"}
+{"locale":"en-US","ui_language":"zh-CN","kind":"fraction","input":"three quarters","direction":"parse","syntax":"latex"}

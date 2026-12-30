@@ -1,0 +1,88 @@
+# Numera working catalog 1.1
+
+Revision of December 30, 2026 for rule set `1.1.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
+
+## Reading the matrix
+
+Every row has separate tests for ru-RU, en-US and zh-CN. The arrow ↔ covers reading a representation and recovering a value from words. The arrow → covers rendering only. A question mark flags a possible need for additional context or a choice among candidates. “Same” means the preceding language column. Combinations outside this matrix are rejected.
+
+**Each class marked with an asterisk also supports `latex →` and `mathml →` in all three languages.** Use `syntax` to select the input grammar for rendering or the returned representation for parsing words. For these ten classes, the `notation` object carries both representations. Plain `numeric` output is a machine-readable rendering. Parsing words defaults to canonical plain text and a structured result. The original source is available as `source`. Reverse conversion cannot recover every original separator, alias or space.
+
+The [coverage tests](../tests/catalog.rs) check 172 forward and 67 reverse combinations, including two ordinal forms for `integer`. Their reference data is in [golden.tsv](../tests/fixtures/golden.tsv) and [notation.tsv](../tests/fixtures/notation.tsv). Use `numera catalog` for the installed languages and allowed context fields. The [API contract](api-v1.md) describes the wire format.
+
+| Class `kind` | ru-RU | en-US | zh-CN | Context and bounds | Basis |
+| --- | --- | --- | --- | --- | --- |
+| integer * | words ↔, digits ↔, numeric →, collective ↔ | words ↔, digits ↔, numeric → | words ↔, digits ↔, numeric → | Russian agreement ?. EN/ZH style. Russian collectives cover 2–10 | R1, L1, E1, Z1, M3, M4 |
+| decimal * | words ↔, digits ↔, numeric → | same | same | Read the decimal part by digit or by place. See float options below | R2, L1, E1, Z1, M3, M4 |
+| ordinal | words ↔ ?, mixed ↔ ?, numeric → | words ↔, mixed ↔, numeric → | same | RU 0–999999. Named scales for EN and ZH. RU agreement and style | R3, E1, Z1 |
+| fraction * | words ↔, numeric → | same | same | Named numerator, denominator 2–999 | R2, E2, Z2, M3, M4 |
+| mixed_fraction * | words ↔, numeric → | same | same | Named whole part, 0 < numerator < denominator | R2, E2, Z2, M3, M4 |
+| percent * | words ↔, numeric → | same | same | Integer or decimal | L1, R2, E1, Z2, M3, M4 |
+| ratio * | words ↔, numeric → | same | same | Two integers, right operand nonzero | M1, Z2, M3, M4 |
+| power * | words ↔, numeric → | same | same | `10^k` with integer k from −9999 to 9999 | M1, M3, M4 |
+| scientific * | words ↔, numeric → | same | same | Mantissa and exponent subject to the same bounds | L1, M1, M3, M4 |
+| date | words ↔ ?, numeric → | same | same | `calendar=gregorian`, `date_order=dmy/mdy`, years 0001–9999 | D1, Z3 |
+| time | words ↔, numeric → | same | same | `clock=h12/h24`, `timezone` | D1, Z3 |
+| currency | words ↔ ?, numeric → | same | same | `currency=RUB/USD/EUR/CNY`, at most two decimal places | L1, C1, Z3 |
+| unit | words ↔ ?, numeric → | same | same | `unit` from the table below and a supported number | U1, L1, R2 |
+| code | words ↔, digits ↔, numeric → | same | same | `purpose=code/phone`, up to 1024 digits | L1, Z1 |
+| identifier * | words ↔ | same | same | `pronunciation=letters/literal`, up to 32 characters | M1, M2, M3, M4 |
+| expression * | words ↔ (M2), evaluate → | same | same | `syntax=latex/mathml/text`, `pronunciation`. Reverse grammar in M2 | M1, M2, M3, M4 |
+
+`kind=integer, form=ordinal` is equivalent to `kind=ordinal, form=words`. With an integer, `form=mixed` follows the corresponding rules for ordinals. API identifiers are case-sensitive. Word input tolerates changes in case and repeated spaces, Russian `е` in place of `ё`, and a space in place of the English tens hyphen. Rendered words generally start in lowercase. English month names, abbreviations and explicit identifiers preserve capitals.
+
+## Numbers
+
+- The plain grammar accepts ASCII or fullwidth digits, a leading `+`, `-` or `−`, and surrounding whitespace. Decimals use a point, or a comma in Russian, with at least one digit on either side. Use groups of three in the integer part with U+0020, U+00A0 or U+202F, or commas in EN/ZH. Do not mix grouping styles. Fullwidth `＋`, `－`, `％`, the ideographic space, fraction slash `⁄` and ratio sign `∶` are normalized. Numbers in formulas have no grouping.
+- A literal can contain up to 1024 digits including zeros. `numeric` and `digits` work beyond machine integer widths. Named scales run through decillion in RU and EN (triads, 36 significant integer digits) and 万亿 in ZH (groups of four, 16 digits). Exceeding the dictionary produces a limit error. Digit reading is available for large values. All decimal values stay exact.
+- `mode=source` retains the sign, leading zeros and written precision. `mode=value` removes a leading plus, initial zeros, trailing fractional zeros and the sign of a zero value. Codes keep every digit. Machine values use a point and no grouping. Russian `-0012,50` has two initial zeros and ends with “пятьдесят сотых”. English `12.50` gives “twelve point five zero”, Chinese “十二点五零”. Russian names tenths through billionths, then reads the separator and digits for longer decimals. `digits` spells out each digit and the separator.
+- Finite `f32` and `f64` inputs support `shortest` for a round trip to the same floating-point type, or `fixed` for 0–18 places rounded to nearest, ties to even. Conversion to a binary float loses the original decimal spelling.
+- `fraction` accepts `N/D` and `N⁄D`, while `mixed_fraction` accepts `W N/D`. A single sign applies to the whole. Readings of `3/4` include “три четвёртых”, “three quarters” and “四分之三”. Readings of `2 1/2` include “две целых одна вторая”, “two and one half” and “二又二分之一”. Reverse parsing also accepts “половина”, “четверть”, “a half”, “a quarter”, “fourth” and their supported inflections. If several numerator boundaries are possible, as in “one hundred twenty thirds”, a list of candidates is returned. Each mixed-fraction candidate must have a proper fractional part.
+- `percent` takes `N%` or `N％`. `ratio` takes `A:B` or `A∶B`. Readings include “пять процентов”, “five percent”, “百分之五” and “два к трём”, “two to three”, “二比三”. Plain powers `10^-3` and `10⁻³` and scientific forms `1.20e-3`, `1.20E−3` and `1.20×10^-3` (also `*` or `·`) keep the exponent. Markers include “умножить на десять в степени”, “times ten to the power of” and “乘以十的…次方”.
+- `ordinal` accepts a nonnegative integer or a supported alphanumeric ordinal. Specify Russian agreement with `gender=masculine/feminine/neuter`, `case=nominative/genitive/dative/accusative/instrumental/prepositional` and, as needed, `animacy=animate/inanimate` and `number=singular/plural`. Plural forms have no gender. Only the final part of a compound ordinal changes. Common forms include `4-й`, `4-го`, `4-му` and `4-я`. Nonstandard `4-ый` is recognized and can be requested with `style=legacy` for compatibility. Cardinals take no suffix. English examples include `11th`, `21st`, `22nd`, `23rd` and `24th`. Chinese uses `第4` and `第四`.
+- Standalone cardinals use dictionary forms. In a Russian phrase, `noun` specifies a lemma. The built-in dictionary contains книга, стол, окно, кот and студент. For an unknown inflection the caller supplies the complete `noun_form`. Gender and animacy are checked against known nouns. Oblique cases affect components of the cardinal. Collectives are standalone forms from двое to десятеро. `profile=citation` selects nominative and supplies masculine singular where applicable, leaving the gender of an unknown noun unspecified. Explicit agreement needs a case.
+- English `style=spaced` separates tens and units. Chinese `style=liang` selects 两 in supported positions before hundreds and larger scales. A standalone 2 before a measure takes 两, and ordinal 第 takes 二. Reverse parsing allows 二 and 两 to coexist before hundreds and thousands.
+
+## Applied formats
+
+- Dates accept `YYYY-MM-DD`, `DD.MM.YYYY`, `YYYY年M月D日`, `D/M/YYYY` or `M/D/YYYY`. When both field orders are valid and distinct the result includes both interpretations and their field order. `2024-02-29` reads as “двадцать девятое февраля две тысячи двадцать четвёртого года”, “February twenty-ninth, two thousand twenty-four” or “二零二四年二月二十九日”. The Gregorian calendar determines leap years and month lengths.
+- Times accept `HH:MM[:SS]` or `h:MM[:SS] AM/PM`, optionally with `Z`, `UTC` or `±HH:MM` through 14:00 inclusive. Lowercase `am` and `pm` and a `UTC` prefix on offsets are valid. A missing zone means local wall time. Named zones and zone conversion are outside scope. Readings include “два часа пять минут”, “two hours five minutes” and “两点零五分”, with an explicit period for h12. The machine format uses a 24-hour clock and preserves seconds when supplied.
+- Currency accepts a code or symbol before or after a number, or a `currency` field. In this catalog `₽ $ € ¥` denote RUB, USD, EUR and CNY respectively. An amount without a designator requires an ISO code in context. Minor units are kopecks, cents, cents and fen. Chinese CNY uses 元, 角 and 分. `1.05 USD` reads as “один доллар пять центов”, “one dollar and five cents” or “一美元五美分”. A supplied fraction is padded to two digits in source mode (`1.2 USD` → `1.20 USD`). Excess precision is rejected.
+- Supply a unit after the number or via `unit`. Symbols are case-sensitive. `m² m³ m/s²` also accept powers written using `^`. Russian integers agree with the noun, while fractions take genitive singular. English distinguishes singular and plural. Chinese units are invariant. Chinese `一千米` and `两千克` can have two number boundaries. Pass `unit` to select the intended one.
+
+| Code | ru-RU (additional symbol) | en-US | zh-CN |
+| --- | --- | --- | --- |
+| m, km, cm, mm | метр (м), километр (км), сантиметр (см), миллиметр (мм) | meter, kilometer, centimeter, millimeter | 米, 千米, 厘米, 毫米 |
+| kg, g, L | килограмм (кг), грамм (г), литр (л) | kilogram, gram, liter | 千克, 克, 升 |
+| s, min, h | секунда (с), минута (мин), час (ч) | second, minute, hour | 秒, 分钟, 小时 |
+| °C | градус Цельсия | degree Celsius | 摄氏度 |
+| m², m³ | квадратный метр (м²), кубический метр (м³) | square meter, cubic meter | 平方米, 立方米 |
+| km/h, m/s, m/s² | километр в час (км/ч), метр в секунду (м/с), метр в секунду в квадрате (м/с²) | kilometer per hour, meter per second, meter per second squared | 千米每小时, 米每秒, 米每二次方秒 |
+| kg/m³ | килограмм на кубический метр (кг/м³) | kilogram per cubic meter | 千克每立方米 |
+
+- Codes consist of digits with an optional leading plus and spaces or hyphens between groups. With `purpose=phone`, Chinese reads 1 as 幺. Parsed codes drop grouping. Chinese also accepts 〇 for zero.
+- [Identifiers and expressions](math-v1.md) have a bounded grammar. Free-form speech outside the grammar yields a typed error.
+
+### Mode scope
+
+Signs and zeros affect integer, decimal and digit readings. Mode applies to numeric components of ratios, percentages, scientific notation and measurements. A fraction has one sign and its denominator is read by magnitude. Ordinals, collectives and denominators do not encode field width. Codes always keep zeros. Calendar fields and monetary minor units use their own fixed widths. Reverse parsing returns canonical units, currencies, typographic signs and separators.
+
+## Resource budget and acceptance
+
+The initial `cargo run --release --example probe` measured 2000 Windows x64 iterations with Rust 1.101.0. Processing 1024 digits through BigInt and serializing 13,311 bytes took 21.6 µs median and 24.6 µs p99. The probe also exercised construction of an Axum route and an eframe frame. See the [verification report](acceptance.md) for measurements of the full engine. The target is p99 below 20 ms for typical conversions in a warm release process.
+
+| Resource | Limit |
+| --- | --- |
+| UTF-8 input including MathML / plain or LaTeX expression | 16,384 / 2048 bytes |
+| XML nodes / element depth | 1024 / 64 |
+| Digits / identifier length | 1024 / 32 characters |
+| Context fields / key and value length | 16 / 128 bytes each |
+| Formula tokens / AST nodes / AST and parser depth | 512 / 256 / 32 |
+| Alternatives or candidates | 8 |
+| Core time / HTTP timeout | 250 ms with cooperative checks / 5 s |
+| Core working data | 8 MiB logical budget, including estimated token and string expansion. Excludes shared tables, code and process stack |
+| HTTP request and batch line / JSON response | 32 KiB / 128 KiB |
+| HTTP | 60 requests per 60 seconds per instance, up to 8 in flight |
+| Evaluation | exponent 0–32, up to 4096 bits per rational component |
+
+Resource checks report `limit_exceeded`. Deployments should also apply OS and proxy limits. Tests cover every advertised combination, invalid input, collisions and `needs_context` retries. Rule and package versions evolve independently.

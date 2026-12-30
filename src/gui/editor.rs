@@ -1,0 +1,331 @@
+use super::*;
+use crate::FieldRequest;
+
+pub(super) fn field_input(ui: &mut Ui, ctx: &mut Fields, field: &FieldRequest, id: &str) -> bool {
+    let p = colors(ui);
+    let key = field.field.as_str();
+    let mut value = ctx.get(key).cloned().unwrap_or_default();
+    let old = value.clone();
+    ui.label(bold(labels::label(key), 14., p.muted))
+        .on_hover_text(&field.reason);
+    if field.allowed.is_empty() {
+        ui.add(
+            TextEdit::singleline(&mut value)
+                .id_salt((id, key))
+                .char_limit(limits::FIELD_BYTES + 1)
+                .desired_width(f32::INFINITY)
+                .hint_text(field.examples.first().cloned().unwrap_or_default()),
+        );
+    } else {
+        ComboBox::from_id_salt((id, key))
+            .width(ui.available_width())
+            .selected_text(if value.is_empty() {
+                crate::tr().choose()
+            } else {
+                labels::label(&value)
+            })
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut value, String::new(), crate::tr().unspecified());
+                for opt in &field.allowed {
+                    ui.selectable_value(&mut value, opt.clone(), labels::label(opt));
+                }
+            });
+    }
+    if value == old {
+        return false;
+    }
+    if value.is_empty() {
+        ctx.remove(key);
+    } else {
+        ctx.insert(key.into(), value.clone());
+    }
+    if key == "case" && value != "accusative" {
+        ctx.remove("animacy");
+    }
+    if key == "number" && value == "plural" {
+        ctx.remove("gender");
+    }
+    true
+}
+
+impl Desktop {
+    fn selectors(&mut self, ui: &mut Ui) {
+        let p = colors(ui);
+        let q = &mut self.request;
+        let old_kind = q.kind;
+        let old_form = q.form;
+        ui.columns(2, |cols| {
+            let ui = &mut cols[0];
+            ui.label(bold(crate::tr().input_type_label(), 14., p.muted));
+            ComboBox::from_id_salt("kind")
+                .width(ui.available_width())
+                .height(380.)
+                .selected_text(labels::kind(q.kind))
+                .show_ui(ui, |ui| {
+                    for &k in Kind::ALL {
+                        if forms(k, q.locale, q.direction).is_empty() {
+                            continue;
+                        }
+                        ui.selectable_value(&mut q.kind, k, labels::kind(k));
+                    }
+                });
+            if old_kind != q.kind {
+                if let Input::Text(s) = &mut q.input
+                    && s == labels::example(old_kind, q.locale, q.direction)
+                {
+                    *s = labels::example(q.kind, q.locale, q.direction).into();
+                }
+                q.form = Form::Words;
+                q.context.clear();
+                q.syntax = None;
+                self.settings = false;
+            }
+            let ui = &mut cols[1];
+            ui.label(bold(
+                if q.direction == Direction::Parse {
+                    crate::tr().input_form()
+                } else {
+                    crate::tr().output_form()
+                },
+                14.,
+                p.muted,
+            ));
+            let forms = forms(q.kind, q.locale, q.direction);
+            ComboBox::from_id_salt("form")
+                .width(ui.available_width())
+                .selected_text(labels::form(q.form))
+                .show_ui(ui, |ui| {
+                    for f in forms {
+                        ui.selectable_value(&mut q.form, f, labels::form(f));
+                    }
+                });
+        });
+        if old_form != q.form {
+            if matches!(q.form, Form::Ordinal | Form::Mixed) {
+                q.syntax = None;
+            }
+            let valid = context_fields(q.kind, q.locale, q.form);
+            q.context
+                .retain(|key, _| valid.iter().any(|f| f.field == *key));
+        }
+    }
+
+    fn advanced(&mut self, ui: &mut Ui) {
+        let p = colors(ui);
+        let q = &mut self.request;
+        let fields = context_fields(q.kind, q.locale, q.form);
+        if fields.is_empty() {
+            return;
+        }
+        let caption = if self.settings {
+            crate::tr().hide_context()
+        } else if q.context.is_empty() {
+            crate::tr().set_context()
+        } else {
+            crate::tr().edit_context()
+        };
+        ui.horizontal(|ui| {
+            if link(ui, caption) {
+                self.settings = !self.settings;
+            }
+            if !q.context.is_empty() {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if link(ui, crate::tr().reset()) {
+                        q.context.clear();
+                    }
+                });
+            }
+        });
+        if self.settings {
+            for pair in fields.chunks(2) {
+                ui.columns(2, |cols| {
+                    for (field, ui) in pair.iter().zip(cols) {
+                        field_input(ui, &mut q.context, field, "context");
+                    }
+                });
+            }
+        } else if !q.context.is_empty() {
+            let values = q
+                .context
+                .iter()
+                .map(|(k, v)| format!("{} · {}", labels::label(k), labels::label(v)))
+                .collect::<Vec<_>>()
+                .join("   ");
+            ui.label(text(values, 13., p.muted));
+        }
+    }
+
+    pub(super) fn editor(&mut self, ui: &mut Ui, min: f32) -> f32 {
+        let p = colors(ui);
+        let width = ui.available_width();
+        let card = surface(p, p.panel);
+        let margin = card.total_margin().sum();
+        let response = card.show(ui, |ui| {
+            ui.set_width((width - margin.x).max(200.));
+            ui.set_min_height(min);
+            ui.spacing_mut().item_spacing = vec2(12., 5.);
+            let q = &mut self.request;
+            let reverse = q.direction == Direction::Parse;
+            ui.horizontal(|ui| {
+                ui.label(bold(
+                    if reverse {
+                        crate::tr().input_words()
+                    } else {
+                        crate::tr().input_notation()
+                    },
+                    19.,
+                    p.ink,
+                ));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if link(ui, crate::tr().clear()) {
+                        q.input = String::new().into();
+                        q.float = None;
+                    }
+                    if link(ui, "JSON") {
+                        self.draft = Some(json::Draft::from_request(q));
+                    }
+                });
+            });
+            ui.add_space(4.);
+            let markup = q.kind.supports_notation()
+                && matches!(q.input, Input::Text(_))
+                && !matches!(q.form, Form::Ordinal | Form::Mixed);
+            let current = Self::active_syntax(q);
+            if markup {
+                let mut syntax = current;
+                ui.horizontal(|ui| {
+                    ui.label(bold(
+                        if reverse {
+                            crate::tr().output_label()
+                        } else {
+                            crate::tr().notation_label()
+                        },
+                        14.,
+                        p.muted,
+                    ));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.horizontal(|ui| {
+                            segment(
+                                ui,
+                                &mut syntax,
+                                &[
+                                    (Syntax::Latex, "LaTeX"),
+                                    (Syntax::Mathml, "MathML"),
+                                    (Syntax::Text, crate::tr().text_label()),
+                                ],
+                                78.,
+                            );
+                        });
+                    });
+                });
+                if syntax != current {
+                    self.switch_syntax(syntax);
+                    ui.ctx().request_repaint();
+                }
+            }
+            let q = &mut self.request;
+            let source_syntax = Self::active_syntax(q);
+            let xml = markup && !reverse && source_syntax == Syntax::Mathml;
+            let tex = markup && !reverse && source_syntax == Syntax::Latex;
+            let example = if xml {
+                "<math><mn>2</mn><mo>+</mo><mn>3</mn></math>"
+            } else if q.kind == Kind::Expression && !reverse && !tex {
+                "sqrt(x^2+1)"
+            } else {
+                labels::example(q.kind, q.locale, q.direction)
+            };
+            if let Input::Text(raw) = &mut q.input {
+                let font = if xml {
+                    FontId::monospace(15.)
+                } else if tex {
+                    FontId::monospace(if raw.chars().count() > 40 { 17. } else { 22. })
+                } else {
+                    FontId::proportional(if raw.chars().count() > 40 || reverse {
+                        19.
+                    } else {
+                        29.
+                    })
+                };
+                let border = Frame::new()
+                    .inner_margin(14)
+                    .corner_radius(10)
+                    .fill(p.paper)
+                    .stroke(Stroke::new(1., p.line));
+                border.show(ui, |ui| {
+                    let width = ui.available_width();
+                    ui.set_width(width);
+                    ScrollArea::vertical()
+                        .id_salt("source_area")
+                        .auto_shrink([false, false])
+                        .max_height(if xml { 94. } else { 75. })
+                        .show(ui, |ui| {
+                            let response = ui.add(
+                                TextEdit::multiline(raw)
+                                    .id_salt("raw")
+                                    .desired_width(width)
+                                    .desired_rows(if xml { 4 } else { 2 })
+                                    .hint_text(crate::tr().example_hint(example))
+                                    .font(font)
+                                    .text_color(p.ink)
+                                    .frame(Frame::NONE)
+                                    .char_limit(limits::INPUT_BYTES + 1),
+                            );
+                            if response.changed()
+                                && markup
+                                && !reverse
+                                && ui.input(|i| {
+                                    i.events.iter().any(|e| matches!(e, Event::Paste(_)))
+                                })
+                            {
+                                q.syntax = None;
+                            }
+                        });
+                });
+            } else {
+                json::typed_input(ui, q);
+            }
+            ui.add_space(5.);
+            self.selectors(ui);
+            let q = &mut self.request;
+            ui.add_space(5.);
+            if !matches!(
+                q.kind,
+                Kind::Time | Kind::Date | Kind::Identifier | Kind::Code | Kind::Ordinal
+            ) {
+                ui.horizontal(|ui| {
+                    ui.label(bold(crate::tr().reading(), 14., p.muted));
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        ui.horizontal(|ui| {
+                            segment(
+                                ui,
+                                &mut q.mode,
+                                &[
+                                    (Mode::Source, crate::tr().as_written()),
+                                    (Mode::Value, crate::tr().as_value()),
+                                ],
+                                104.,
+                            );
+                        });
+                    });
+                });
+                ui.label(text(
+                    if q.mode == Mode::Source {
+                        crate::tr().zeros_kept()
+                    } else {
+                        crate::tr().zeros_removed()
+                    },
+                    14.,
+                    p.muted,
+                ));
+            }
+            if matches!(
+                q.kind,
+                Kind::Date | Kind::Time | Kind::Code | Kind::Identifier | Kind::Ordinal
+            ) {
+                ui.label(text(crate::tr().example_input(example), 15., p.muted));
+            }
+            self.advanced(ui);
+        });
+        response.response.rect.height() - margin.y
+    }
+}

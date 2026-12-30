@@ -1,0 +1,167 @@
+name: Build and verify
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  workflow_call:
+  schedule:
+    # Exercise refreshed GitHub-hosted images even in a quiet week.
+    - cron: '27 5 * * 2'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: '0'
+  RUST_BACKTRACE: '1'
+
+jobs:
+  quality:
+    name: Core, lint and documentation
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install current stable Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+          rustc -vV
+      - name: Check formatting and independent library build
+        run: |
+          cargo fmt --all -- --check
+          # rustfmt cannot discover the modules expanded by languages! on its own.
+          rustfmt --edition 2024 --check src/languages/*.rs
+          cargo test --locked --no-default-features
+          for feature in cli http gui; do
+            cargo check --locked --all-targets --no-default-features --features "$feature"
+          done
+      - name: Lint all features and check public documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: |
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo clippy --locked --all-targets --no-default-features -- -D warnings
+          cargo doc --locked --no-deps --all-features
+      - name: Audit locked dependencies
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit --deny warnings
+
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - name: Select current stable Rust and record the actual image
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          {
+            echo "### $RUNNER_OS / $RUNNER_ARCH"
+            echo "Image ${ImageOS:-unspecified} ${ImageVersion:-unspecified}"
+            echo
+            rustc --version
+            cargo --version
+            python --version
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo fetch --locked
+      - name: Run native tests, build, validate schemas and package
+        env:
+          PROPTEST_CASES: '1024'
+        run: |
+          python -m pip install 'jsonschema>=4.23,<5'
+          python scripts/ci_build.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: numera-${{ matrix.os }}
+          path: |
+            target/Numera-*.zip
+            target/Numera-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  verify:
+    name: Verify downloaded packages on ${{ matrix.os }}
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: numera-${{ matrix.os }}
+          path: downloaded
+      - name: Test archive checks against modified and invalid packages
+        run: python -m unittest discover -s scripts
+      - name: Install Linux GUI and accessibility test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends \
+            xvfb xauth util-linux at-spi2-core dbus-daemon libglib2.0-bin fonts-dejavu-core \
+            libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libxkbcommon-x11-0 \
+            libx11-xcb1 libxcursor1 libxi6 libxinerama1 libxrandr2
+      - name: Recompute hashes and smoke-test the packaged binaries
+        shell: bash
+        run: |
+          echo "Verification on $RUNNER_OS / $RUNNER_ARCH, image ${ImageOS:-unspecified} ${ImageVersion:-unspecified}" >> "$GITHUB_STEP_SUMMARY"
+          flags=(--native)
+          if [[ "$RUNNER_OS" == Linux ]]; then flags+=(--atspi); fi
+          python scripts/verify_package.py "${flags[@]}" downloaded/Numera-* | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build and test the downloaded source archive in isolation
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          python -m zipfile -e downloaded/Numera-*-source.zip "$RUNNER_TEMP/numera-source"
+          cd "$RUNNER_TEMP/numera-source"
+          cargo test --locked --no-default-features
+
+  verified:
+    name: Verified builds
+    runs-on: ubuntu-latest
+    needs: [quality, build, verify]
+    if: always()
+    timeout-minutes: 5
+    steps:
+      - name: Require every test and runner to pass
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          BUILD: ${{ needs.build.result }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          test "$QUALITY" = success
+          test "$BUILD" = success
+          test "$VERIFY" = success
