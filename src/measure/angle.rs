@@ -12,7 +12,7 @@ pub(crate) fn relation(l: Locale, op: &str, variable: char, masculine: bool) -> 
         }
         .into();
     }
-    let adjective = if masculine {
+    let adjective = if masculine || matches!(variable.to_ascii_lowercase(), 'x'..='z') {
         "равен"
     } else if identifier::letter_name(l, variable).is_some_and(|s| s.ends_with('а')) {
         "равна"

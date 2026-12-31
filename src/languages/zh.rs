@@ -90,6 +90,8 @@ pub(super) static PACK: Pack = Pack {
     },
     math: Math {
         terms: math::ZH,
+        pause: "，",
+        stop: "。",
         plus: "加",
         minus: "减",
         multiply: "乘以",
@@ -152,7 +154,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Code => "零零七",
             Text | Marking => unreachable!("forward only"),
             Identifier => "艾克斯 二",
-            Expression => "艾克斯加二",
+            Expression => "艾克斯加二。",
         };
     }
     match kind {

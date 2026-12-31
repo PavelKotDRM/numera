@@ -687,21 +687,8 @@ fn in_list(out: &[Token], after_comma: &str) -> bool {
             Bracket | SetOpen | Angle | Begin(_) | BeginText(_) => return true,
             Brace
                 if i == 0
-                    || matches!(
-                        out[i - 1],
-                        Sub | Op("∈"
-                            | "∉"
-                            | "∪"
-                            | "∩"
-                            | "∖"
-                            | "⊆"
-                            | "⊂"
-                            | "⊃"
-                            | "⊇"
-                            | "△"
-                            | "×"
-                            | "*")
-                    ) =>
+                    || matches!(out[i - 1], Sub | Op("×" | "*"))
+                    || matches!(out[i - 1], Op(op) if symbols::set_operator(op)) =>
             {
                 return true;
             }

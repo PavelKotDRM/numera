@@ -1,6 +1,7 @@
 //! Forward-only reading of running technical text. Keep the original in
 //! Output.value, since punctuation and casing are not recoverable by ear.
 mod angle;
+mod formula;
 pub(crate) mod lex;
 mod russian;
 use crate::{
@@ -25,6 +26,28 @@ pub(crate) fn sentence_stop(tail: &str) -> bool {
         || next.starts_with(['\r', '\n'])
         || next.starts_with(char::is_uppercase)
         || starts_equation(next)
+        || formula::starts(next)
+}
+
+// A number after a sentence stop can begin a new quantity. Keep this
+// separate from dates, where «в 2024 г. 1 ГВт» is a single phrase.
+pub(crate) fn next_number(tail: &str) -> bool {
+    let s = tail.trim_start();
+    s.len() < tail.len()
+        && s.strip_prefix(['+', '-', '−'])
+            .unwrap_or(s)
+            .starts_with(|c| engine::normalize_char(c).is_ascii_digit())
+}
+
+const TERMINAL: [char; 7] = ['.', '?', '!', '…', '。', '？', '！'];
+
+fn has_sentence(s: &str) -> bool {
+    s.trim_end_matches(|c: char| c.is_whitespace() || matches!(c, '»' | '”' | '"' | ')' | ']'))
+        .ends_with(TERMINAL)
+        || s.match_indices(TERMINAL).any(|(i, mark)| {
+            let tail = &s[i + mark.len()..];
+            tail.starts_with(char::is_whitespace) && (mark != "." || sentence_stop(tail))
+        })
 }
 
 fn read_word(l: Locale, s: &str) -> String {
@@ -268,6 +291,7 @@ pub(crate) struct Reader<'a> {
     pub(crate) rest: &'a str,
     out: String,
     after_number: bool,
+    first_spoken: Option<usize>,
 }
 
 impl<'a> Reader<'a> {
@@ -278,6 +302,7 @@ impl<'a> Reader<'a> {
             rest: source,
             out: String::with_capacity(source.len()),
             after_number: false,
+            first_spoken: None,
         }
     }
     pub(crate) fn before(&self) -> &'a str {
@@ -296,6 +321,57 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
+    // Keep fragments such as a unit name or an isolated number usable
+    // inline. An equation is a clause even without a terminal full stop.
+    // Inspect the rendered prefix, where an abbreviation's non-terminal
+    // period has already been consumed. Never recase the user's own text.
+    fn sentence_initial(&mut self, equation: bool) -> bool {
+        let before = self.out.trim_end_matches(|c: char| {
+            c.is_whitespace() || matches!(c, '«' | '»' | '“' | '”' | '"' | '(' | ')' | '[' | ']')
+        });
+        if before.is_empty() {
+            if equation {
+                return true;
+            }
+            // Wait for the rendered sentence. A dot inside a date or a
+            // telephone extension in the source need not be a full stop.
+            self.first_spoken = Some(self.out.len());
+            return false;
+        }
+        if let Some(prefix) = before.strip_suffix('.')
+            && let Some(abbr) = prefix.split_whitespace().next_back()
+            && abbr.len() <= 16
+            && matches!(
+                abbr.to_lowercase().as_str(),
+                "тел"
+                    | "моб"
+                    | "доб"
+                    | "рис"
+                    | "табл"
+                    | "стр"
+                    | "см"
+                    | "напр"
+                    | "tel"
+                    | "ext"
+                    | "fig"
+                    | "no"
+                    | "eq"
+                    | "e.g"
+                    | "i.e"
+            )
+        {
+            return false;
+        }
+        before.ends_with(TERMINAL)
+    }
+
+    fn spoken(&mut self, mut phrase: String, used: usize, number: bool) -> Res<()> {
+        if self.sentence_initial(false) {
+            words::capitalize_at(&mut phrase, 0);
+        }
+        self.emit(&phrase, used, number)
+    }
+
     pub(crate) fn step(&mut self) -> Res<()> {
         let job = self.job;
         let s = self.rest;
@@ -305,20 +381,32 @@ impl<'a> Reader<'a> {
             return self.emit(job.dictionary_reading(entry), used, false);
         }
         if (greek(c) || c == '\\' || c.is_ascii_alphabetic())
-            && let Some((phrase, used)) = angle::read(job, before, s)?
+            && let Some((mut phrase, used)) = angle::read(job, before, s)?
         {
+            if !c.is_ascii_alphabetic() && self.sentence_initial(true) {
+                words::capitalize_at(&mut phrase, 0);
+            }
+            return self.emit(&phrase, used, true);
+        }
+        if job.kind == crate::Kind::Text
+            && (c.is_ascii_alphanumeric() || greek(c) || matches!(c, '(' | '\\' | '$'))
+            && let Some((mut phrase, used)) = formula::read(job, before, s)
+        {
+            if self.sentence_initial(true) {
+                words::capitalize_at(&mut phrase, 0);
+            }
             return self.emit(&phrase, used, true);
         }
         if !self.after_number
             && let Some((phrase, used)) = crate::phone::in_text(job.lang, before, s)?
         {
-            return self.emit(&phrase, used, false);
+            return self.spoken(phrase, used, false);
         }
         if !self.after_number
             && c.is_ascii_digit()
             && let Some((phrase, used)) = crate::calendar::in_text(job, before, s)
         {
-            return self.emit(&phrase, used, false);
+            return self.spoken(phrase, used, false);
         }
         let sign = !self.after_number && matches!(engine::normalize_char(c), '+' | '-');
         if (sign || engine::normalize_char(c).is_ascii_digit() || c == '.' && !self.after_number)
@@ -327,7 +415,7 @@ impl<'a> Reader<'a> {
             if self.after_number && job.lang != Locale::Zh {
                 self.out.push(' ');
             }
-            return self.emit(&label, used, true);
+            return self.spoken(label, used, true);
         }
         if c == '±'
             && s[c.len_utf8()..]
@@ -345,21 +433,25 @@ impl<'a> Reader<'a> {
                 Locale::Zh => "正负",
                 _ => "plus or minus",
             };
-            self.emit(name, c.len_utf8(), false)?;
+            self.spoken(name.into(), c.len_utf8(), false)?;
             if !self.rest.starts_with(char::is_whitespace) && job.lang != Locale::Zh {
                 self.out.push(' ');
             }
             return Ok(());
         }
         if let Some((name, used)) = number_sign(job.lang, s) {
-            return self.emit(name, used, false);
+            return self.spoken(name.into(), used, false);
         }
         if let Some((name, used)) = symbol_in_prose(job.lang, before, s) {
-            return self.emit(&name, used, false);
+            return self.spoken(name, used, false);
         }
         if letter(c) {
             let word = &s[..word_len(s)];
-            return self.emit(&read_word(job.lang, word), word.len(), false);
+            let label = read_word(job.lang, word);
+            if greek(c) && label != word {
+                return self.spoken(label, word.len(), false);
+            }
+            return self.emit(&label, word.len(), false);
         }
         if let Some(tail) = s.strip_prefix('\\')
             && let cmd = tail
@@ -372,7 +464,7 @@ impl<'a> Reader<'a> {
             if self.out.ends_with(letter) {
                 self.out.push(' ');
             }
-            self.emit(name, 1 + cmd.len(), false)?;
+            self.spoken(name.into(), 1 + cmd.len(), false)?;
             if self.rest.starts_with(|c| digit(c).is_some() || letter(c)) {
                 self.out.push(' ');
             }
@@ -381,7 +473,12 @@ impl<'a> Reader<'a> {
         self.emit(&s[..c.len_utf8()], c.len_utf8(), false)
     }
 
-    pub(crate) fn finish(self, rule: &str) -> Answer {
+    pub(crate) fn finish(mut self, rule: &str) -> Answer {
+        if let Some(at) = self.first_spoken
+            && has_sentence(&self.out)
+        {
+            words::capitalize_at(&mut self.out, at);
+        }
         let mut answer = Answer::new(self.source, self.out);
         answer.rule(rule);
         answer

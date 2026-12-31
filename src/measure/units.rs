@@ -18,6 +18,7 @@ fn boundary(before: char, after: Option<char>) -> bool {
                     | ':'
                     | '!'
                     | '?'
+                    | '…'
                     | ')'
                     | ']'
                     | '}'
@@ -69,7 +70,7 @@ pub(crate) fn in_text(l: Locale, tail: &str) -> Option<(Unit, usize)> {
         if end > limits::FIELD_BYTES
             || matches!(
                 c,
-                '\r' | '\n' | ',' | ';' | '!' | '?' | '，' | '。' | '=' | '；'
+                '\r' | '\n' | ',' | ';' | '!' | '?' | '…' | '，' | '。' | '=' | '；'
             )
         {
             break;
@@ -110,11 +111,14 @@ pub(crate) fn in_text(l: Locale, tail: &str) -> Option<(Unit, usize)> {
             CATALOG.parse(symbol, false)
         };
         if let Some(unit) = candidate {
-            let sentence_stop = c == '.' && crate::text::sentence_stop(&s[end..]);
+            // End the search at «2 кг. 3 кг». Otherwise the compound
+            // unit parser can attach 3 as an exponent of the first kg.
+            let new_quantity = c == '.' && crate::text::next_number(&s[end..]);
+            let sentence_stop = new_quantity || c == '.' && crate::text::sentence_stop(&s[end..]);
             // Keep the stop even when the *longer* abbreviation only exists
             // with a final dot, e.g. "мм. рт. ст." at the end of a sentence.
             best = Some((unit, skip + end - usize::from(sentence_stop)));
-            if next_quantity && !s[end..].starts_with("/100") {
+            if new_quantity || next_quantity && !s[end..].starts_with("/100") {
                 break;
             }
         }

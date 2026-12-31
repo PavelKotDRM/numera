@@ -196,11 +196,30 @@ fn operator_dictionary_in_every_locale() {
         ("^", "в степени", "to the power of", "的"),
     ] {
         for (locale, text) in [
-            (Locale::Ru, format!("два {ru} три")),
-            (Locale::En, format!("two {en} three")),
+            (
+                Locale::Ru,
+                match op {
+                    "<" | ">" => format!("Два {ru} трёх."),
+                    "<=" | ">=" => format!("Два {ru} трём."),
+                    "^" => "Два в кубе.".into(),
+                    _ => format!("Два {ru} три."),
+                },
+            ),
+            (
+                Locale::En,
+                if op == "^" {
+                    "Two cubed.".into()
+                } else {
+                    format!("Two {en} three.")
+                },
+            ),
             (
                 Locale::Zh,
-                format!("二{zh}三{}", if op == "^" { "次方" } else { "" }),
+                if op == "^" {
+                    "二的立方。".into()
+                } else {
+                    format!("二{zh}三。")
+                },
             ),
         ] {
             let formula = format!("2{op}3");

@@ -33,6 +33,8 @@ pub(super) static PACK: Pack = Pack {
     },
     math: Math {
         terms: &[],
+        pause: "",
+        stop: "",
         plus: "sum",
         minus: "sub",
         multiply: "mul",

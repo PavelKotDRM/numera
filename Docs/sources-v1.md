@@ -1,4 +1,4 @@
-# Sources for rule set 1.6.0
+# Sources for rule set 1.7.0
 
 Sources accessed on December 30, 2026. Keys map to the [coverage matrix](catalog-v1.md) and the fixtures checked by `tests/catalog.rs`. The examples below include additional regressions. Supported ranges, the API, dictionary membership and the choice of a preferred form are project decisions.
 
@@ -29,7 +29,7 @@ Sources accessed on December 30, 2026. Keys map to the [coverage matrix](catalog
 | U4 | [Chinese legal units of measurement](https://scjgj.xinjiang.gov.cn/xjaic/flfg/202106/2ce0e077f50e49bfa5c0a3cb43ff80d1.shtml), [Chinese SI prefixes](https://www.cnterm.cn/xwdt/mtgz/202308/t20230809_759600.html), [Unicode CJK compatibility block](https://unicode.org/Public/18.0.0/charts/nameslist/3300/) | `公升`, `毫安`, `㏀`, `㎞` |
 | U5 | [Unicode Greek and Coptic](https://www.unicode.org/Public/18.0.0/charts/nameslist/0370/). The reading rules for technical models, group boundaries and preserved spelling are Numera conventions | `Δ12γ03`, `ВП14-12М2`, [tests](../tests/technical_text.rs) |
 | M1 | [KaTeX supported syntax](https://katex.org/docs/supported.html), [MathML 4 working draft](https://www.w3.org/TR/2026/WD-mathml4-20261001/). Fractions, roots, operators, functions and symbols | `\frac`, `\sqrt`, x, π |
-| M2 | [W3C intent explainer](https://w3c.github.io/mathml-docs/intent-explainer/). Spoken boundaries. The [project dictionary](math-v1.md) defines the actual letter and operator names | x+2 and nested roots |
+| M2 | [W3C intent explainer](https://w3c.github.io/mathml-docs/intent-explainer/). Spoken boundaries. The [project dictionary](math-v1.md) defines names, sentence punctuation, counted delimiters, repeated operations and the accepted earlier readings | [Formula reading tests](../tests/formula_reading.rs) and [spoken calculations](../tests/fixtures/spoken_eval.tsv) |
 | M3 | [MathML Core](https://www.w3.org/TR/mathml-core/), [Presentation MathML](https://www.w3.org/TR/MathML3/chapter3.html). Tokens, operators, grouping and argument order | `tests/fixtures/notation.tsv`, `tests/notation.rs` |
 | M4 | [AMS and LaTeX Project amsmath guide](https://www.latex-project.org/help/documentation/amsldoc.pdf). Fractions and operator names | `tests/fixtures/notation.tsv`, `tests/notation.rs` |
 | M5 | [W3C Content MathML](https://www.w3.org/TR/MathML3/chapter4.html) and [grammar](https://www.w3.org/TR/MathML3/appendixa.html). Strict and extended elements, functions and dictionaries | `tests/content_mathml.rs`, `tests/fixtures/content.tsv` |

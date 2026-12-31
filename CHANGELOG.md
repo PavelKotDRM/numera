@@ -1,5 +1,16 @@
 # Numera changelog
 
+## 0.8.0 · December 31, 2026 · local working build
+
+Rule set `1.7.0` updates formula readings in Russian, US English and Simplified Chinese.
+
+- Counted consecutive parentheses, signs and scope endings. A grouped argument retains one audible pair. Repeated differentiation variables keep their multiplicity and order in both the reading and Unicode output.
+- Added sentence case, pauses and final punctuation to formula and answer readings. Quoted strings and literal names retain their spelling. Earlier readings remain valid input.
+- Improved Russian agreement for roots, limits, inequalities and sets. Added short readings for squares, cubes, simple signed exponents and trigonometric arguments in degrees.
+- Kept factorials and other postfix marks attached to the correct operand in spoken powers. Fixed set recognition after inclusion operators and preserved tuple and interval arguments.
+- Capitalized generated words at sentence boundaries in technical prose. Fixed a unit parsing error where `2 кг. 3 кг.` could turn the second quantity into an exponent.
+- Added inline formula readings in Text. Short equations and expressions enclosed in `$…$` or `\(…\)` share the surrounding sentence's punctuation.
+
 ## 0.7.0 · December 30, 2026 · local working build
 
 Rule set `1.6.0` keeps the seven desktop sections and 311 conversion profiles.

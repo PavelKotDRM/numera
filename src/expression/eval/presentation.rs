@@ -200,6 +200,7 @@ impl Value {
             _ => None,
         };
         let words = short
+            .map(|s| speech::short_answer(job, &s))
             .or_else(|| speech::say(job, &ast).ok())
             .filter(|s| s.len() <= limits::INPUT_BYTES);
         Some(Evaluation {

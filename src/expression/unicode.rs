@@ -183,20 +183,22 @@ pub(super) fn render(e: &Expr) -> String {
             arg,
         } => {
             let d = if *partial { "∂" } else { "ⅆ" };
-            let power = if variables.len() == 1 {
-                String::new()
-            } else {
-                superscript(&variables.len().to_string()).unwrap()
+            let power = |n: usize| {
+                if n == 1 {
+                    String::new()
+                } else {
+                    superscript(&n.to_string()).unwrap()
+                }
             };
             let den = variables
-                .iter()
-                .map(|v| format!("{d}{}", identifier(v)))
+                .chunk_by(|a, b| a == b)
+                .map(|run| format!("{d}{}{}", identifier(&run[0]), power(run.len())))
                 .collect::<String>();
             let body = arg
                 .as_ref()
                 .map(|e| format!("{{{}}}", render(e)))
                 .unwrap_or_default();
-            format!("{d}{power}/{den}{body}")
+            format!("{d}{}/{den}{body}", power(variables.len()))
         }
         Large {
             op,

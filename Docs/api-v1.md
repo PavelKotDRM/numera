@@ -1,6 +1,6 @@
 # Numera API v1
 
-Rules `1.6.0` ship with package `0.7.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
+Rules `1.7.0` are included in local build `0.8.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
 
 ## Request
 
@@ -49,6 +49,8 @@ The original input remains in `source`. The output `value` is `+74951230400;ext=
 These queries return `+12025550100` and `+8613800138000;ext=105`. Russian commas are significant. For example, `сто, два` encodes `1002`, while `сто два` encodes `102`. See the [Russian phone guide](phones-ru.md) for grouping and accepted variants.
 
 ### Technical text and measurements
+
+In `kind=text`, short equations such as `x+2=5` and inline expressions enclosed in `$…$`, `$$…$$`, `\(…\)` or `\[…\]` use the formula reader. Keep the two delimiters on one line. Inline readings use the punctuation of the enclosing sentence. Use `kind=expression` for a standalone reading or to parse words back into notation.
 
 `kind=text` reads prose, units, terms and angles. `kind=marking` adds model fields. Both support `direction=render` and preserve input and line breaks in `value`. Text takes `form=words`. Marking also accepts `form=digits`. The following requests yield “ВП14-12М2, альфа равна тридцати градусам” and “ВП четырнадцать двенадцать М два, двести двадцать вольт, пятьдесят герц.” respectively.
 
@@ -175,7 +177,7 @@ The current rules return a list of required fields.
     }
   ],
   "applied_context": {},
-  "rules_version": "1.6.0"
+  "rules_version": "1.7.0"
 }
 ```
 
@@ -194,7 +196,7 @@ Ask for the values identified by `fields[].field`. An empty `allowed` list accep
   "alternatives": [],
   "applied_context": {"case":"dative","gender":"masculine"},
   "rules": ["ru-RU.ordinal.mixed","mode.source"],
-  "rules_version": "1.6.0"
+  "rules_version": "1.7.0"
 }
 ```
 

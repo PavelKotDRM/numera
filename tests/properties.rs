@@ -196,7 +196,8 @@ proptest! {
         let Outcome::Complete(math)=convert(&q).unwrap() else {panic!()};
         q.kind=Kind::Text;
         let Outcome::Complete(prose)=convert(&q).unwrap() else {panic!()};
-        prop_assert_eq!(&prose.text,&math.text);
+        let stop = if locale == Locale::Zh { '。' } else { '.' };
+        prop_assert_eq!(Some(prose.text.as_str()), math.text.strip_suffix(stop));
         q.kind=Kind::Expression;
         q.input=math.text.into();
         q.direction=Direction::Parse;

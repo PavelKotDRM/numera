@@ -1,4 +1,22 @@
-# Verification of Numera 0.7.0
+# Verification of Numera 0.8.0
+
+December 31, 2026 · rule set `1.7.0` · Rust 1.101.0 · Windows x64.
+
+The [Russian formula guide](math-ru.md) shows the new readings. The [offline gallery](examples.html) uses the same renderer as the desktop app. The [regression tests](../tests/formula_reading.rs) cover adjacent signs, nested delimiters, primes, derivatives, operator scope and earlier saved readings.
+
+| Check | Result |
+| --- | --- |
+| Rust suites | The full suite passed 231 tests in both debug and static-CRT release builds. The standalone library release passed 193 tests. Each release run used 20,000 cases per property across 21 properties. |
+| Readings | Two supplementary CLI runs compared the expression trees recovered from 23,830 and 38,979 generated readings across Russian, US English and Simplified Chinese. All structures and values matched. In 83 examples the recovered number used a decimal point in place of a comma. The original source remained available. |
+| Examples and interface | Verified all 90 gallery readings and their inverse parses, along with the Russian guide examples. The 26 automated desktop tests exercised the interface with synthetic egui frames, including language changes, reading, evaluation and copying. Both generated HTML pages passed their consistency checks. |
+| API and tooling | Validated 768 accepted requests, 38 expected rejections and all 806 responses. Formatting, Clippy with and without optional features, documentation with warnings treated as errors and five Python verification tests passed. |
+| Timing | Over 103,600 warm core conversions, the median was 3.4 μs and the 99th percentile was 39.0 μs. The 99th percentile for 4,500 large cases was 215.1 μs. |
+
+The Windows x64 and source archives are local, unsigned builds. The package check covers internal hashes, 52 JSON Lines examples, command-line and loopback HTTP output, and a spoken round trip for `x--1/2`. This verification used automated desktop tests on Windows. The earlier Linux and macOS results below apply to earlier versions.
+
+---
+
+# Archived verification of Numera 0.7.0
 
 December 30, 2026 · rule set `1.6.0` · Rust 1.101.0 · Windows x64 and Ubuntu 24.04 x64.
 

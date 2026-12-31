@@ -95,6 +95,8 @@ pub(super) static PACK: Pack = Pack {
     },
     math: Math {
         terms: math::RU,
+        pause: ",",
+        stop: ".",
         plus: "плюс",
         minus: "минус",
         multiply: "умножить на",
@@ -157,7 +159,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Code => "ноль ноль семь",
             Text | Marking => unreachable!("forward only"),
             Identifier => "икс два",
-            Expression => "икс плюс два",
+            Expression => "Икс плюс два.",
         };
     }
     match kind {

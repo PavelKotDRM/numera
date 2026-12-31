@@ -89,6 +89,17 @@ fn offline_gallery_contains_real_math_and_reusable_source() {
         for locale in [Locale::Ru, Locale::En, Locale::Zh] {
             let words = outcome(&Request::new(&codes[0][..], locale, Kind::Expression));
             assert!(body.contains(&words.text), "{count} {}", words.text);
+            let mut inverse = Request::new(words.text.as_str(), locale, Kind::Expression);
+            inverse.direction = Direction::Parse;
+            assert_eq!(
+                outcome(&inverse).ast,
+                words.ast,
+                "{count} {locale} {}",
+                words.text
+            );
+            for bad in ["  ", ",,", ",.", "..", " ,", " .", "，，", "，。", "。。"] {
+                assert!(!words.text.contains(bad), "{count} {locale} {}", words.text);
+            }
             for (syntax, code) in [
                 Syntax::Latex,
                 Syntax::Mathml,
@@ -197,6 +208,44 @@ fn russian_guide_examples() {
         count += 1;
     }
     assert_eq!(count, 25);
+}
+
+#[test]
+fn published_readings_recover_the_displayed_formula() {
+    let ru = include_str!("../Docs/math-ru.md");
+    let math = include_str!("../Docs/math-v1.md");
+    let check = |src: &str, locale: Locale| {
+        let mut r = Request::new(src, locale, Kind::Expression);
+        let rendered = outcome(&r);
+        r.direction = Direction::Parse;
+        r.input = rendered.text.clone().into();
+        assert_eq!(outcome(&r).ast, rendered.ast, "{src}");
+        rendered.text
+    };
+    for &locale in Locale::ALL {
+        let reading = check("∫₀¹ x² dx", locale);
+        assert!(
+            ru.contains(&reading) && math.contains(&reading),
+            "{reading}"
+        );
+    }
+
+    let examples = ru
+        .split_once("## Как читать вложенные выражения")
+        .unwrap()
+        .1
+        .split("## ")
+        .next()
+        .unwrap();
+    let mut count = 0;
+    for row in examples.lines().filter(|s| s.starts_with("| `")) {
+        let mut fields = row.split('|').skip(1);
+        let src = inline_code(fields.next().unwrap()).next().unwrap();
+        let expected = fields.next().unwrap().trim();
+        assert_eq!(check(src, Locale::Ru), expected, "{src}");
+        count += 1;
+    }
+    assert!(count >= 8);
 }
 
 #[test]

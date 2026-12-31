@@ -274,6 +274,12 @@ fn canonical(expr: &Expr) -> String {
     }
 }
 
+pub(crate) fn inline_reading(job: &Job, s: &str) -> Res<String> {
+    let mut math = job.inline_math();
+    let ast = parser::parse(&mut math, &normalize_math(s))?;
+    speech::fragment(&math, &ast)
+}
+
 pub(crate) fn convert(job: &mut Job, s: &str) -> Res<Answer> {
     let mut content = None;
     let ast = if job.reverse {

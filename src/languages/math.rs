@@ -37,9 +37,9 @@ terms! {
     "⋂"=>"пересечение семейства","intersection over","广义交集";
     "lower"=>"нижний предел","from","下限";
     "upper"=>"верхний предел","to","上限";
-    "at"=>"при","as","当";
+    "at"=>"когда","as","当";
     "integrand"=>"подынтегральная функция","of","被积函数";
-    "body"=>"выражения","of expression","表达式";
+    "body"=>"выражение","of expression","表达式";
     "wrt"=>"по","with respect to","对";
     "end_int"=>"конец интеграла","end integral","积分结束";
     "end_sum"=>"конец суммы","end sum","求和结束";
@@ -51,6 +51,17 @@ terms! {
     "order"=>"порядка","of order","阶数";
     "of"=>"от функции","of function","函数为";
     "end_diff"=>"конец производной","end derivative","求导结束";
+    "grouped"=>"выражения в скобках","in parentheses","括号内";
+    "end_grouped"=>"конец скобок","end parentheses","括号结束";
+    "add"=>"прибавить","add","加上";
+    "subtract"=>"вычесть","subtract","减去";
+    "then"=>"затем","then","然后";
+    "angle_arg"=>"угла в","of an angle of","角度为";
+    "squared"=>"в квадрате","squared","的平方";
+    "cubed"=>"в кубе","cubed","的立方";
+    "cube_root"=>"кубический корень из","cube root of","立方根";
+    "numerator"=>"числитель","numerator","分子为";
+    "denominator"=>"знаменатель","denominator","分母为";
     "ⅆ"=>"дифференциал","differential","微分";
     "∂"=>"знак частной производной","partial differential","偏微分";
     "√"=>"знак корня","radical sign","根号符号";
@@ -76,7 +87,7 @@ terms! {
     "end_sub"=>"конец индекса","end subscript","下标结束";
     "vec"=>"вектор","vector","向量";
     "∇"=>"набла","nabla","纳布拉";
-    "∇²"=>"лапласиан","laplacian","拉普拉斯算子";
+    "∇²"=>"лапласиан","Laplacian","拉普拉斯算子";
     "grad"=>"градиент","gradient","梯度";
     "∇·"=>"дивергенция","divergence","散度";
     "∇×"=>"ротор","curl","旋度";
@@ -90,6 +101,7 @@ terms! {
     "∓"=>"минус-плюс","minus or plus","负正号";
     "≡"=>"тождественно равно","is identical to","恒等于";
     "∈"=>"принадлежит","belongs to","属于";
+    "holds"=>"выполняется условие","we have","满足";
     "∉"=>"не принадлежит","does not belong to","不属于";
     "∋"=>"содержит элемент","contains element","包含元素";
     "∌"=>"не содержит элемент","does not contain element","不包含元素";
@@ -98,7 +110,7 @@ terms! {
     "∖"=>"разность множеств","set difference","差集";
     "△"=>"симметрическая разность","symmetric difference","对称差";
     "⊂"=>"содержится в","is contained in","包含于";
-    "⊃"=>"содержит множество","contains set","包含集合";
+    "⊃"=>"содержит множество","includes","包括";
     "⊆"=>"подмножество или равно","is a subset of or equal to","包含于或等于";
     "⊇"=>"надмножество или равно","is a superset of or equal to","包含或等于";
     "⊈"=>"не является подмножеством","is not a subset of","不包含于";
@@ -109,14 +121,14 @@ terms! {
     "∃"=>"существует","there exists","存在";
     "∃!"=>"существует единственный","there exists exactly one","存在唯一";
     "∄"=>"не существует","there does not exist","不存在";
-    "such"=>"такое что","such that","使得";
+    "such"=>"такой что","such that","使得";
     "end_q"=>"конец условия","end condition","条件结束";
     "¬"=>"отрицание","logical not","逻辑非";
     "∧"=>"логическое и","logical and","逻辑与";
     "∨"=>"логическое или","logical or","逻辑或";
     "⇒"=>"влечёт","implies","推出";
     "⇔"=>"тогда и только тогда когда","if and only if","当且仅当";
-    "set"=>"множество","set","集合";
+    "set"=>"множество с элементами","set","集合";
     "end_set"=>"конец множества","end set","集合结束";
     "vector"=>"вектор с координатами","vector with components","向量坐标";
     "end_vector"=>"конец вектора","end vector","向量结束";
@@ -135,6 +147,7 @@ terms! {
     "cases"=>"система уравнений","system of equations","方程组";
     "row"=>"строка","row","行";
     "equation"=>"уравнение","equation","方程";
+    "next_equation"=>"следующее уравнение","next equation","下一个方程";
     "end_table"=>"конец матрицы","end matrix","矩阵结束";
     "end_cases"=>"конец системы","end system","方程组结束";
     "det"=>"определитель","determinant","矩阵行列式";
@@ -180,7 +193,7 @@ terms! {
     "fn/conjugate"=>"комплексно сопряжённое число","complex conjugate","复共轭";
     "fn/float64"=>"число двойной точности","double precision number","双精度数";
     "fn/NaN"=>"не число","not a number","非数值";
-    "fn/eulergamma"=>"постоянная эйлера маскерони","euler mascheroni constant","欧拉常数";
+    "fn/eulergamma"=>"постоянная Эйлера — Маскерони","Euler–Mascheroni constant","欧拉常数";
     "fn/sech"=>"гиперболический секанс","hyperbolic secant","双曲正割";
     "fn/csch"=>"гиперболический косеканс","hyperbolic cosecant","双曲余割";
     "fn/coth"=>"гиперболический котангенс","hyperbolic cotangent","双曲余切";
@@ -202,7 +215,7 @@ terms! {
     "fn/applyToList"=>"применение к списку","application to list","应用于列表";
     "fn/predicateOnList"=>"попарная проверка","pairwise predicate","逐对判断";
     "fn/card"=>"мощность множества","cardinality","基数";
-    "fn/cartesianproduct"=>"декартово произведение","cartesian product","笛卡尔积";
+    "fn/cartesianproduct"=>"декартово произведение","Cartesian product","笛卡尔积";
     "fn/notprsubset"=>"не является строгим подмножеством","is not a proper subset of","非真子集";
     "fn/subset"=>"цепочка включений","subset chain","子集链";
     "fn/prsubset"=>"цепочка строгих включений","proper subset chain","真子集链";
@@ -221,8 +234,8 @@ terms! {
     "fn/lexicographicList"=>"лексикографический список","lexicographic list","按字典序排列的列表";
     "fn/matrixRow"=>"строка матрицы","row of a matrix","矩阵行向量";
     "fn/apply"=>"применение функции","function application","函数应用";
-    "fn/lambda"=>"лямбда функция","lambda function","匿名函数";
-    "fn/restrictedLambda"=>"лямбда функция с ограничением","restricted lambda function","带限制的匿名函数";
+    "fn/lambda"=>"лямбда-функция","lambda function","匿名函数";
+    "fn/restrictedLambda"=>"лямбда-функция с ограничением","restricted lambda function","带限制的匿名函数";
     "fn/bind"=>"связывание","binding","绑定";
     "fn/bvar"=>"связанная переменная","bound variable","约束变量";
     "fn/condition"=>"при условии","under condition","满足条件";
@@ -273,5 +286,5 @@ terms! {
     "fn/grad"=>"градиент в координатах","gradient in coordinates","坐标梯度";
     "fn/divergence"=>"дивергенция в координатах","divergence in coordinates","坐标散度";
     "fn/curl"=>"ротор в координатах","curl in coordinates","坐标旋度";
-    "fn/laplacian"=>"лапласиан в координатах","laplacian in coordinates","坐标拉普拉斯算子";
+    "fn/laplacian"=>"лапласиан в координатах","Laplacian in coordinates","坐标拉普拉斯算子";
 }

@@ -103,7 +103,7 @@ pub(crate) fn check_response(value: &impl serde::Serialize) -> Result<(), Error>
     serde_json::to_writer(Sink(RESPONSE_BYTES), value).map_err(|_| Error::limit("response_bytes"))
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Budget {
     start: Instant,
     remaining: usize,

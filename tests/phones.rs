@@ -297,7 +297,7 @@ fn prose_keeps_punctuation_and_surrounding_quantities() {
         (
             Locale::Ru,
             "α=30°; +7 °C",
-            "альфа равна тридцати градусам; плюс семь градусов Цельсия",
+            "Альфа равна тридцати градусам; плюс семь градусов Цельсия",
         ),
         (
             Locale::Ru,
@@ -322,7 +322,7 @@ fn prose_keeps_punctuation_and_surrounding_quantities() {
         (
             Locale::En,
             "202-555-0100, 5 kg.",
-            "two zero two five five five zero one zero zero, five kilograms.",
+            "Two zero two five five five zero one zero zero, five kilograms.",
         ),
         (
             Locale::En,

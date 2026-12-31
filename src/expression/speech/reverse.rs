@@ -9,6 +9,7 @@ use super::{
 #[derive(Clone)]
 enum Piece {
     Key(&'static str),
+    Wrt(usize),
     Atom(Token),
 }
 
@@ -16,142 +17,116 @@ fn invalid() -> Fault {
     Fault::unsupported(crate::tr().spoken_subset())
 }
 
-fn tokenize(job: &Job, text: &str) -> Res<Vec<Piece>> {
+fn atom(job: &Job, s: &str, previous: &[Piece], next: Option<&str>) -> Res<Piece> {
     let l = job.lang;
-    let m = &l.pack().math;
-    let mut dict = m.terms.to_vec();
-    match l {
-        Locale::Ru => dict.extend([
-            ("=", "равна"),
-            ("!=", "не равна"),
-            ("≈", "приблизительно равна"),
-            ("°", "градуса"),
-            ("°", "градусов"),
-            ("°", "градусу"),
-            ("°", "градусам"),
-        ]),
-        Locale::En => dict.push(("°", "degrees")),
-        _ => {}
+    let prev = previous
+        .iter()
+        .rev()
+        .find(|p| !matches!(p, Piece::Key("+" | "-")));
+    if next == Some("degree") && matches!(prev, Some(Piece::Key("ordinal_power" | "ordinal_root")))
+    {
+        let gram = Gram {
+            case: words::Case::Gen,
+            ..Gram::fem()
+        };
+        let n = words::parse_ordinal(l, &words::normalize(l, s), Some(gram))?;
+        return Ok(Piece::Atom(Number(n.to_string())));
     }
-    for op in [
-        "+", "-", "*", "/", "=", "<", ">", "<=", ">=", "!=", "≈", "^",
-    ] {
-        dict.push((op, operator(l, op)?));
+    if next == Some("°") && l == Locale::Zh && s == "两" {
+        return Ok(Piece::Atom(Number("2".into())));
     }
-    for f in ["sin", "cos", "tan", "abs", "ln", "log"] {
-        dict.push((f, function(l, f)?));
+    let candidates = atoms(job, s);
+    if candidates.is_empty()
+        && l == Locale::Ru
+        && let Some(Piece::Key(key)) = prev
+        && let Some(case) = russian::case(match *key {
+            "integrand" | "cube_root" => "root",
+            other => other,
+        })
+        && let Ok(n) = decimal::read_case(l, &words::normalize(l, s), job.mode, false, case)
+        && n.sign.is_empty()
+    {
+        return Ok(Piece::Atom(Number(n.canonical())));
     }
-    dict.extend([
-        ("open", m.open),
-        ("close", m.close),
-        ("sqrt", m.sqrt),
-        ("root", m.root[0]),
-        ("integrand", m.root[1]),
-        ("root_end", m.root[2]),
-        ("fraction", m.fraction[0]),
-        ("over", m.fraction[1]),
-        ("frac_end", m.fraction[2]),
-        ("power_end", m.power_end),
-        ("+", words::sign(l, "+")),
-        ("-", words::sign(l, "-")),
-    ]);
-    dict.retain(|(_, s)| !s.is_empty());
-    // “degree” is also a Content MathML qualifier. A function wins
-    // an equal-length match only when its argument list follows.
-    dict.sort_by_key(|(key, s)| (std::cmp::Reverse(s.len()), !key.starts_with("fn/")));
+    let decoded = unique(candidates)?;
+    Ok(Piece::Atom(match decoded {
+        Expr::Number { literal } => Number(literal),
+        Expr::Identifier { name } => Id(name),
+        _ => return Err(invalid()),
+    }))
+}
+
+fn tokenize(job: &Job, text: &str) -> Res<Vec<Piece>> {
+    use vocabulary::{Meaning, Vocabulary};
+    let l = job.lang;
+    let vocab = Vocabulary::get(l);
+    let folded = vocabulary::fold(text);
     let mut result = vec![];
     let mut rest = text;
     let mut raw = text;
     let spaced = !l.pack().numbers.space.is_empty();
-    let operator_prefix = named_term(l, "operator");
-    let atom = |s: &str| -> Res<Piece> {
-        let decoded = unique(atoms(job, s.trim()))?;
-        Ok(Piece::Atom(match decoded {
-            Expr::Number { literal } => Number(literal),
-            Expr::Identifier { name } => Id(name),
-            _ => return Err(invalid()),
-        }))
-    };
     while !rest.is_empty() {
         if result.len() > limits::TOKENS * 3 {
             return Err(Fault::limit("tokens"));
         }
         job.budget.check()?;
-        if rest.starts_with('"') {
-            let prefix = &raw[..raw.len() - rest.len()];
-            if !prefix.trim().is_empty() {
-                result.push(atom(prefix)?)
+        let hit = vocab.find(&folded[text.len() - rest.len()..]);
+        if hit.is_none() && !rest.starts_with('"') {
+            rest = if spaced {
+                rest.split_once(' ').map_or("", |(_, tail)| tail)
+            } else {
+                &rest[rest.chars().next().unwrap().len_utf8()..]
+            };
+            continue;
+        }
+        let prefix = raw[..raw.len() - rest.len()].trim();
+        if l == Locale::Ru
+            && let Some((Meaning::Key("order"), used)) = hit
+            && !prefix.is_empty()
+            && matches!(result.last(), Some(Piece::Key("partial" | "derivative")))
+        {
+            let gram = Gram {
+                case: words::Case::Gen,
+                ..Gram::default()
+            };
+            let n = words::parse_ordinal(l, &words::normalize(l, prefix), Some(gram))?;
+            result.extend([Piece::Key("order"), Piece::Atom(Number(n.to_string()))]);
+            rest = rest[used..].trim_start();
+            raw = rest;
+            continue;
+        }
+        if !prefix.is_empty() {
+            let next = match hit {
+                Some((Meaning::Key(key), _)) => Some(key),
+                _ => None,
+            };
+            result.push(atom(job, prefix, &result, next)?);
+        }
+        if let Some((meaning, used)) = hit {
+            match meaning {
+                Meaning::Key(key) => result.push(if let Some(name) = key.strip_prefix("fn/") {
+                    Piece::Atom(Id(name.to_owned()))
+                } else {
+                    Piece::Key(key)
+                }),
+                Meaning::Run("wrt", n) => result.push(Piece::Wrt(n)),
+                Meaning::Run(key, n) => result.extend(std::iter::repeat_n(Piece::Key(key), n)),
+                Meaning::FromSet(key) => result.extend([Piece::Key("∈"), Piece::Key(key)]),
+                Meaning::Operator(name) => result.extend(
+                    [Id("operator".into()), Left, Text(name.into()), Right].map(Piece::Atom),
+                ),
             }
+            rest = &rest[used..];
+        } else {
             let (value, tail) = literal::quoted(rest)?;
             result.push(Piece::Atom(Text(value)));
-            rest = tail.trim_start();
-            raw = rest;
-        } else if let Some(label) = operator_prefix.and_then(|s| rest.strip_prefix(s))
-            && let Some((name, word)) = operator_terms(l)
-                .filter(|(_, s)| {
-                    label
-                        .trim_start()
-                        .strip_prefix(s)
-                        .is_some_and(|tail| !spaced || tail.is_empty() || tail.starts_with(' '))
-                })
-                .max_by_key(|(_, s)| s.len())
-        {
-            let prefix = &raw[..raw.len() - rest.len()];
-            if !prefix.trim().is_empty() {
-                result.push(atom(prefix)?);
-            }
-            result.extend([Id("operator".into()), Left, Text(name.into()), Right].map(Piece::Atom));
-            rest = label.trim_start()[word.len()..].trim_start();
-            raw = rest;
-        } else if let Some((key, word)) = dict.iter().find(|(key, word)| {
-            rest.strip_prefix(word).is_some_and(|tail| {
-                (!spaced || tail.is_empty() || tail.starts_with(' '))
-                    && key.strip_prefix("fn/").is_none_or(|name| {
-                        named_constant(name) || tail.trim_start().starts_with(m.open)
-                    })
-            })
-        }) {
-            let prefix = &raw[..raw.len() - rest.len()];
-            if !prefix.trim().is_empty() {
-                let dative = l == Locale::Ru
-                    && *key == "°"
-                    && matches!(
-                        result
-                            .iter()
-                            .rev()
-                            .find(|p| !matches!(p, Piece::Key("+" | "-"))),
-                        Some(Piece::Key("=" | "!=" | "≈"))
-                    );
-                if dative {
-                    let n = decimal::read_case(
-                        l,
-                        &words::normalize(l, prefix.trim()),
-                        job.mode,
-                        false,
-                        words::Case::Dat,
-                    )?;
-                    result.push(Piece::Atom(Number(n.canonical())));
-                } else if l == Locale::Zh && *key == "°" && prefix == "两" {
-                    result.push(Piece::Atom(Number("2".into())));
-                } else {
-                    result.push(atom(prefix)?);
-                }
-            }
-            result.push(if let Some(name) = key.strip_prefix("fn/") {
-                Piece::Atom(Id(name.to_owned()))
-            } else {
-                Piece::Key(key)
-            });
-            rest = rest[word.len()..].trim_start();
-            raw = rest;
-        } else if spaced {
-            rest = rest.split_once(' ').map_or("", |(_, tail)| tail);
-        } else {
-            rest = &rest[rest.chars().next().unwrap().len_utf8()..];
+            rest = tail;
         }
+        rest = rest.trim_start();
+        raw = rest;
     }
     if !raw.trim().is_empty() {
-        result.push(atom(raw)?);
+        result.push(atom(job, raw.trim(), &result, None)?);
     }
     Ok(result)
 }
@@ -165,6 +140,7 @@ impl Reader<'_> {
     fn key(&self) -> &'static str {
         match self.words.first() {
             Some(Piece::Key(k)) => k,
+            Some(Piece::Wrt(_)) => "wrt",
             Some(Piece::Atom(_)) => "atom",
             None => "",
         }
@@ -181,11 +157,28 @@ impl Reader<'_> {
         self.take()?;
         Ok(())
     }
-    fn variable(&mut self) -> Res<String> {
-        if let Piece::Atom(Id(name)) = self.take()? {
-            Ok(name)
-        } else {
-            Err(invalid())
+    fn variables(&mut self, max: usize) -> Res<Vec<String>> {
+        let mut vars = Vec::new();
+        while self.key() == "wrt" {
+            let count = match self.take()? {
+                Piece::Wrt(n) => n,
+                _ => 1,
+            };
+            if vars.len() + count > max {
+                return Err(invalid());
+            }
+            let Piece::Atom(Id(name)) = self.take()? else {
+                return Err(invalid());
+            };
+            vars.extend(std::iter::repeat_n(name, count));
+        }
+        Ok(vars)
+    }
+
+    fn simple_atom(&mut self) -> Res<Token> {
+        match self.take()? {
+            Piece::Atom(t @ (Number(_) | Id(_))) => Ok(t),
+            _ => Err(invalid()),
         }
     }
 
@@ -220,9 +213,8 @@ impl Reader<'_> {
             out.extend(self.sequence(&stops, d + 1)?);
             out.push(EndBrace);
         }
-        while self.key() == "wrt" {
-            self.take()?;
-            out.extend([Differential, Id(self.variable()?)]);
+        for name in self.variables(symbols::multiplicity(op))? {
+            out.extend([Differential, Id(name)]);
         }
         self.expect(end)?;
         Ok(out)
@@ -247,10 +239,9 @@ impl Reader<'_> {
         } else {
             None
         };
-        let mut vars = vec![];
-        while self.key() == "wrt" {
-            self.take()?;
-            vars.push(self.variable()?);
+        let mut vars = self.variables(n)?;
+        if n > 1 && vars.len() == 1 {
+            vars.resize(n, vars[0].clone());
         }
         if n != vars.len() || n == 0 {
             return Err(invalid());
@@ -270,6 +261,11 @@ impl Reader<'_> {
         let row = if system { "equation" } else { "row" };
         let end = if system { "end_cases" } else { "end_table" };
         let mut out = vec![Begin(style)];
+        // Earlier readings label even the first equation. In a system
+        // its start is already explicit in the heading.
+        if system && self.key() != row {
+            out.extend(self.sequence(&[row, end], d + 1)?);
+        }
         while self.key() == row {
             self.take()?;
             if out.len() > 1 {
@@ -284,6 +280,16 @@ impl Reader<'_> {
 
     fn pair(&mut self, key: &str, d: usize) -> Res<Vec<Token>> {
         let (middle, end) = match key {
+            "fraction" if self.key() == "numerator" && !self.lang.pack().math.denominator_first => {
+                self.take()?;
+                ("denominator", "frac_end")
+            }
+            "fraction"
+                if self.key() == "denominator" && self.lang.pack().math.denominator_first =>
+            {
+                self.take()?;
+                ("numerator", "frac_end")
+            }
             "fraction" => ("over", "frac_end"),
             "binom" => ("choose", "end_binom"),
             _ => return Err(invalid()),
@@ -336,10 +342,15 @@ impl Reader<'_> {
                     continue;
                 }
                 Piece::Key(k) => k,
+                Piece::Wrt(_) => return Err(invalid()),
             };
             match key {
-                "open" => out.push(Left),
-                "close" => out.push(Right),
+                "open" | "expr" => out.push(Left),
+                "close" | "end_expr" => out.push(Right),
+                // The ordinary operand parser consumes the argument's
+                // delimiters. Keep the explicit group inside that argument.
+                "grouped" => out.extend([Left, Left]),
+                "end_grouped" => out.extend([Right, Right]),
                 "frac_end" | "end_diff" | "end_cases" | "end_table" => return Err(invalid()),
                 "fraction" | "binom" => out.extend(self.pair(key, depth)?),
                 "sub" => out.extend([Sub, Brace]),
@@ -353,6 +364,41 @@ impl Reader<'_> {
                 "interval" => out.push(Bracket),
                 "end_interval" => out.push(EndBracket),
                 "sep" => out.push(Comma),
+                "base_log" => {
+                    let base = self.simple_atom()?;
+                    self.expect("argument")?;
+                    out.extend([
+                        Function("log".into()),
+                        Sub,
+                        Brace,
+                        base,
+                        EndBrace,
+                        Left,
+                        self.simple_atom()?,
+                        Right,
+                    ]);
+                }
+                "argument" if matches!(out.last(), Some(Id(_) | Post("′" | "″" | "‴" | "⁗"))) =>
+                {
+                    out.extend([Left, self.simple_atom()?, Right]);
+                }
+                "then"
+                    if matches!(out.last(), Some(Post(_)))
+                        && matches!(symbols::token(self.key()), Some(Post(_)))
+                        || matches!(out.last(), Some(Op("+" | "-" | "±" | "∓")))
+                            && matches!(self.key(), "+" | "-" | "±" | "∓") => {}
+                "angle_arg" if matches!(out.last(), Some(Function(_))) => {
+                    out.push(Left);
+                    if matches!(self.key(), "+" | "-") {
+                        out.push(Op(self.key()));
+                        self.take()?;
+                    }
+                    let Piece::Atom(Number(n)) = self.take()? else {
+                        return Err(invalid());
+                    };
+                    self.expect("°")?;
+                    out.extend([Number(n), Post("°"), Right]);
+                }
                 "derivative" | "partial" => out.extend(self.derivative(key == "partial", depth)?),
                 "grad" => out.push(Prefix("∇")),
                 "perp" => out.push(Op("⊥")),
@@ -365,6 +411,23 @@ impl Reader<'_> {
                     out.extend(self.quantifier(key, depth)?)
                 }
                 "sqrt" => out.push(SquareRoot),
+                "cube_root" => out.extend([SquareRoot, Bracket, Number("3".into()), EndBracket]),
+                "ordinal_power" | "ordinal_root" => {
+                    let Piece::Atom(Number(n)) = self.take()? else {
+                        return Err(invalid());
+                    };
+                    self.expect("degree")?;
+                    if key == "ordinal_root" {
+                        self.expect("integrand")?;
+                        out.extend([SquareRoot, Bracket, Number(n), EndBracket]);
+                    } else {
+                        out.extend([Op("^"), Number(n)]);
+                    }
+                }
+                "squared" | "cubed" => {
+                    let n = if key == "squared" { "2" } else { "3" };
+                    out.extend([Op("^"), Number(n.into())]);
+                }
                 "root" => {
                     let mut deg = self.sequence(&["integrand"], depth + 1)?;
                     self.expect("integrand")?;
@@ -379,6 +442,17 @@ impl Reader<'_> {
                 "^" => {
                     powers.push(out.len());
                     out.push(Op("^"));
+                    // A short signed exponent ends with its atom. Keep any
+                    // following factorial outside it, just as in x⁻²!.
+                    if let [
+                        Piece::Key(sign @ ("+" | "-")),
+                        Piece::Atom(value @ (Id(_) | Number(_))),
+                        ..,
+                    ] = self.words
+                    {
+                        out.extend([Left, Op(sign), value.clone(), Right]);
+                        self.words = &self.words[2..];
+                    }
                 }
                 "power_end" => {
                     powers.pop().ok_or_else(invalid)?;

@@ -120,9 +120,9 @@ fn derivative_rules_and_evaluation_points() {
 #[test]
 fn short_fraction_answers_are_reversible() {
     for (locale, expected) in [
-        (Locale::Ru, "одна третья"),
-        (Locale::En, "one third"),
-        (Locale::Zh, "三分之一"),
+        (Locale::Ru, "Одна третья."),
+        (Locale::En, "One third."),
+        (Locale::Zh, "三分之一。"),
     ] {
         let mut r = query("∫₀¹ x² dx", "");
         r.locale = locale;

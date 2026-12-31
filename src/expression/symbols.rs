@@ -140,6 +140,27 @@ pub(crate) fn integral(op: &str) -> bool {
     matches!(op, "∫" | "∬" | "∭" | "∮" | "∯" | "∰")
 }
 
+pub(super) fn set_operator(op: &str) -> bool {
+    matches!(
+        op,
+        "∈" | "∉"
+            | "∋"
+            | "∌"
+            | "∪"
+            | "∩"
+            | "∖"
+            | "△"
+            | "⊂"
+            | "⊃"
+            | "⊆"
+            | "⊇"
+            | "⊈"
+            | "⊉"
+            | "⊊"
+            | "⊋"
+    )
+}
+
 pub(super) fn multiplicity(op: &str) -> usize {
     match op {
         "∬" | "∯" => 2,

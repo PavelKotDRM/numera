@@ -1,4 +1,4 @@
-# Computing with formulas · rules 1.6.0
+# Computing with formulas · rules 1.7.0
 
 Select `kind=expression` and `form=evaluate`. The desktop, Rust library, CLI and HTTP service use the same offline evaluator. A request can start with LaTeX, Unicode, Presentation or Content MathML or a [controlled reading](math-v1.md) in Russian, US English or Simplified Chinese. Use `direction=parse` for spoken input. The [example file](../examples/queries.jsonl) is ready for `numera batch`.
 
@@ -10,7 +10,7 @@ Select `kind=expression` and `form=evaluate`. The desktop, Rust library, CLI and
 | `value` | Answer string. Exact fractions are reduced. Vectors, matrices, solutions and sets preserve their structure |
 | `text` | Display answer. Numerical approximations carry the prefix ≈ |
 | `evaluation.ast`, `evaluation.notation` | A second tree and the four corresponding representations of the computed answer |
-| `evaluation.words` | A reading in the requested language. Simple proper fractions use short forms such as “one third” when unambiguous |
+| `evaluation.words` | A sentence in the requested language. Simple proper fractions use short readings such as “One third.” when unambiguous |
 | `evaluation.approximate` | Whether evaluation used an approximate numeric result |
 | `rules` | Includes `math.evaluate` and, where applicable, `math.rational`, `math.symbolic`, `math.approximate` or `math.spoken` |
 

@@ -264,7 +264,7 @@ fn choose_input_and_output_independently() {
     assert_eq!(a.text, a.notation.unwrap().mathml);
     assert_eq!(
         run(&formula(&a.text, Locale::Ru)).text,
-        "икс умножить на два"
+        "Икс умножить на два."
     );
     q.kind = Kind::Fraction;
     q.input = "три четвёртых".into();
@@ -345,7 +345,7 @@ fn xml_limits_and_long_markup() {
         assert_eq!(err.field.as_deref(), Some(field));
     }
     let long = format!("<math>{}<mn>1</mn></math>", " ".repeat(11000));
-    assert_eq!(run(&formula(&long, Locale::En)).text, "one");
+    assert_eq!(run(&formula(&long, Locale::En)).text, "One.");
     let digits = "8".repeat(1000);
     let mut q = formula(&format!(r"\frac{{{digits}}}{{{digits}}}"), Locale::En);
     q.form = Form::Mathml;

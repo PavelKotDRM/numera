@@ -99,10 +99,10 @@ pub(crate) fn read_case(
             case,
             ..Gram::fem()
         };
-        let (tokens, endings) = if case == Case::Dat {
-            ([" целой ", " целым "], ["ой", "ым"])
-        } else {
-            ([" целая ", " целых "], ["ая", "ых"])
+        let (tokens, endings) = match case {
+            Case::Dat => ([" целой ", " целым "], ["ой", "ым"]),
+            Case::Gen => ([" целой ", " целых "], ["ой", "ых"]),
+            _ => ([" целая ", " целых "], ["ая", "ых"]),
         };
         for token in tokens {
             if let Some((a, b)) = s.split_once(token) {

@@ -45,6 +45,8 @@ pub(super) static PACK: Pack = Pack {
     },
     math: Math {
         terms: math::EN,
+        pause: ",",
+        stop: ".",
         plus: "plus",
         minus: "minus",
         multiply: "times",
@@ -107,7 +109,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Code => "zero zero seven",
             Text | Marking => unreachable!("forward only"),
             Identifier => "ex two",
-            Expression => "ex plus two",
+            Expression => "Ex plus two.",
         };
     }
     match kind {

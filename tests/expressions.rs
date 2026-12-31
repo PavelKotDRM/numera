@@ -92,10 +92,10 @@ fn latex_and_unicode() {
     let a = run(&formula(r"\frac{1}{\sqrt{x^{2}+1}}", Locale::En));
     assert_eq!(
         a.text,
-        "fraction one over square root of open parenthesis ex to the power of two plus one close parenthesis end fraction"
+        "Fraction one over square root of open parenthesis ex squared plus one close parenthesis, end fraction."
     );
     let a = run(&formula("x+12,50", Locale::Ru));
-    assert_eq!(a.text, "икс плюс двенадцать целых пятьдесят сотых");
+    assert_eq!(a.text, "Икс плюс двенадцать целых пятьдесят сотых.");
 }
 
 #[test]

@@ -638,10 +638,7 @@ impl Parser {
             return self.collection(CollectionKind::Set, vec![]);
         }
         let set_position = self.pos >= 2
-            && matches!(
-                self.stream[self.pos - 2],
-                Op("∈" | "∉" | "∪" | "∩" | "∖" | "⊆" | "⊂" | "⊃" | "⊇" | "△")
-            );
+            && matches!(self.stream[self.pos - 2], Op(op) if symbols::set_operator(op));
         let mut args = vec![];
         let mut breaks = vec![];
         loop {
@@ -992,8 +989,11 @@ impl Parser {
                 self.take();
             }
             if op == "^" {
-                if self.spoken && self.peek() == &Left {
-                    let rhs = self.argument(depth)?;
+                // In a reading, compound exponents have their own
+                // delimiters. A following postfix belongs to the power as
+                // a whole, not to the last word of the exponent (x²!).
+                if self.spoken {
+                    let rhs = self.operand(depth)?;
                     lhs = self.binary(lhs, op, rhs)?;
                     continue;
                 }

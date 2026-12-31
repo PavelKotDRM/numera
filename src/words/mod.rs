@@ -14,6 +14,14 @@ pub fn normalize(lang: Locale, s: &str) -> String {
     (lang.pack().numbers.normalize)(s)
 }
 
+/// Change only the initial of a generated phrase. The rest can contain
+/// proper names, abbreviations or case-sensitive technical notation.
+pub(crate) fn capitalize_at(s: &mut String, at: usize) {
+    if let Some(first) = s[at..].chars().next().filter(|c| c.is_lowercase()) {
+        s.replace_range(at..at + first.len_utf8(), &first.to_uppercase().to_string());
+    }
+}
+
 pub fn sign(lang: Locale, symbol: &str) -> &'static str {
     let n = &lang.pack().numbers;
     match symbol {

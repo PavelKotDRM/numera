@@ -141,6 +141,15 @@ def smoke(data, atspi=False):
         smoke_server(folder / ("numera-http" + suffix), macro, answer)
         smoke_server(folder / ("numera-http" + suffix), payload, response)
         server = folder / ("numera-http" + suffix)
+        formula = dict(input="x--1/2", kind="expression", locale="ru-RU")
+        payload = json.dumps(formula).encode()
+        reading = json.loads(run("request", stdin=payload))
+        require(reading["text"] == "Икс вычесть минус один разделить на два.",
+                "Subtraction and unary minus did not get distinct readings")
+        smoke_server(server, payload, reading)
+        formula.update(input=reading["text"], direction="parse")
+        recovered = json.loads(run("request", stdin=json.dumps(formula).encode()))
+        require(reading["ast"] == recovered["ast"], "Formula reading changed the expression")
         for locale, reading in (("ru-RU", "ВП четырнадцать двенадцать М два"),
                                 ("en-US", "ВП fourteen twelve М two"), ("zh-CN", "ВП 十四 十二 М 二")):
             text = json.dumps(dict(input="ВП14-12М2", locale=locale, kind="marking")).encode()

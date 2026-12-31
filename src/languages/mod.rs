@@ -147,6 +147,8 @@ pub(crate) struct Alphabet {
 
 pub(crate) struct Math {
     pub terms: &'static [(Word, Word)],
+    pub pause: Word,
+    pub stop: Word,
     pub plus: Word,
     pub minus: Word,
     pub multiply: Word,

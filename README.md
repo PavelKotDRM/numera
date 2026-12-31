@@ -2,7 +2,7 @@
 
 Numera reads, converts and evaluates mathematical expressions written in LaTeX, Presentation MathML, Content MathML or Unicode. It reads numbers and formulas in Russian, US English and Simplified Chinese, and recovers expressions from their written readings. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
 
-Package `0.7.0` uses rules `1.6.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
+Package `0.8.0` uses rules `1.7.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
 
 ## Open the desktop app
 
@@ -33,13 +33,15 @@ The reading language controls how to interpret separators. When switching langua
 
 ## Measurements and technical text
 
+**Text** also reads short equations in a sentence. For longer expressions, mark the boundaries with `$…$` or `\(…\)`. For example, `Use $x+2$.` becomes “Use ex plus two.” The sentence keeps its original punctuation.
+
 Use **Text** for prose, abbreviations, measurements and angles. It preserves mixed words like `ВП14-12М2`. Choose **Markings** for a model number or a whole nameplate. **Number groups** reads `14-12` as “fourteen twelve”. **Digit by digit** reads “one four one two”. **Quantities** accepts an isolated unit or a quantity. The [offline dictionary](Docs/units.html) shows all names and example readings side by side. See the [Russian guide to measurements and markings](Docs/units-ru.md) for examples and the [lookup API](Docs/api-v1.md#unit-lookup) for integration.
 
 Choose **Codes → Phone** for [telephone numbers](Docs/phones-ru.md). Russian reads `+7 (495) 123-04-00` as “плюс семь, четыреста девяносто пять, сто двадцать три, ноль четыре, ноль ноль”. Choose **Digit by digit** to dictate every digit. American English accepts *zero* and *oh*, Mandarin 幺 and 一. All three preserve the international plus, zeros and extensions. **Codes → Code** always reads digits individually.
 
 | Input | Русский | English | 中文 |
 | --- | --- | --- | --- |
-| `α=30°` | альфа равна тридцати градусам | alpha equals thirty degrees | 阿尔法等于三十度 |
+| `α=30°` | Альфа равна тридцати градусам | Alpha equals thirty degrees | 阿尔法等于三十度 |
 | `ВП14-12М2` | ВП четырнадцать двенадцать М два | ВП fourteen twelve М two | ВП 十四 十二 М 二 |
 | `2 кВт·ч` | два киловатт-часа | two kilowatt-hours | 两千瓦时 |
 | `5 Н·м⁻²` | пять ньютонов на квадратный метр | five newtons per square meter | 五牛顿每平方米 |
@@ -78,7 +80,7 @@ To export Strict Content MathML, choose **Strict** under **Content MathML profil
 | US English time | `14:05` | two oh five PM |
 | Chinese currency | `0.05 CNY` | 五分 |
 | English code | `007` | zero zero seven |
-| Russian expression | `x+2` | икс плюс два |
+| Russian expression | `x+2` | Икс плюс два. |
 | MathML to LaTeX | `<math><msqrt><mi>x</mi></msqrt></math>` | `\sqrt{x}` |
 | Exact evaluation | `\frac{1}{2}+\frac{1}{3}` | `5/6` |
 | Integral | `∫₀¹ x² dx` | `1/3` |

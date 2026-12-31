@@ -96,6 +96,23 @@ pub(crate) struct Job {
 }
 
 impl Job {
+    // The expression tree is discarded before the next prose span.
+    // Its temporary storage shares the outer ceiling and deadline.
+    pub(crate) fn inline_math(&self) -> Self {
+        Self {
+            lang: self.lang,
+            kind: Kind::Expression,
+            form: Form::Words,
+            mode: self.mode,
+            syntax: Syntax::Latex,
+            reverse: false,
+            ctx: Context::new(),
+            budget: self.budget.clone(),
+            dictionaries: DictionarySet::default(),
+            dictionary_used: std::cell::Cell::new(false),
+        }
+    }
+
     pub fn dictionary_reading<'a>(&self, entry: &'a DictionaryEntry) -> &'a str {
         self.dictionary_used.set(true);
         entry.reading(self.lang)

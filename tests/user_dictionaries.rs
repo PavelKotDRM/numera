@@ -137,7 +137,7 @@ fn factory_entries_and_prose_in_every_language() {
     for kind in [Kind::Text, Kind::Marking] {
         assert_eq!(
             read("2 сб.ед. α=30°.", Locale::Ru, kind, &set),
-            "две сборочные единицы. альфа равна тридцати градусам."
+            "Две сборочные единицы. Альфа равна тридцати градусам."
         );
     }
     assert_eq!(
@@ -149,13 +149,13 @@ fn factory_entries_and_prose_in_every_language() {
             Locale::Ru,
             "выключатель путевой четырнадцать двенадцать модификация два",
             "отдел технического контроля",
-            "две сборочные единицы",
+            "Две сборочные единицы",
         ),
         (
             Locale::En,
             "limit switch fourteen twelve modification two",
             "quality control department",
-            "two assemblies",
+            "Two assemblies",
         ),
         (
             Locale::Zh,
@@ -391,7 +391,7 @@ fn dictionaries_cannot_change_arithmetic_or_phone_numbers() {
     q.context.clear();
     q.kind = Kind::Expression;
     q.input = "α=30°".into();
-    assert_eq!(run(&set, &q).text, "alpha equals thirty degrees");
+    assert_eq!(run(&set, &q).text, "Alpha equals thirty degrees.");
     q.input = "12+12".into();
     q.form = Form::Evaluate;
     assert_eq!(run(&set, &q).value, "24");

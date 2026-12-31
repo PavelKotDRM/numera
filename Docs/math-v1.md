@@ -1,4 +1,4 @@
-# Formulas and identifiers · rules 1.6.0
+# Formulas and identifiers · rules 1.7.0
 
 LaTeX, Unicode, Presentation MathML, Content MathML and controlled readings in three languages share a typed expression tree. This dictionary covers the mathematical notation accepted by Numera. [Notation](notation-v1.md) explains interchange and [Evaluation](evaluation.md) describes the supported calculations and their domains. The [macro expander](notation-v1.md#user-defined-latex-commands) handles declarations locally. File access and external commands are disabled. The [example gallery](examples.html) uses the same formula trees as the desktop app.
 
@@ -13,10 +13,12 @@ From lowest to highest, the grammar binds implications, logical disjunction and 
 | +, -, − | | плюс, минус | plus, minus | 加, 减 (unary 正, 负) |
 | *, ×, ·, /, ÷ | `\times \cdot \div` | умножить на, разделить на | times, divided by | 乘以, 除以 |
 | ^, integer superscript (x², 10⁻³) | `^{…}` | в степени | to the power of | 的…次方 |
+| x², x³ | `x^2`, `x^3` | в квадрате, в кубе | squared, cubed | 的平方, 的立方 |
 | ( ) | `\left( \right)` | открывается скобка, закрывается скобка | open parenthesis, close parenthesis | 左括号, 右括号 |
 | sqrt(x), √(x) | `\sqrt{x}` | квадратный корень из | square root of | 平方根 |
 | root(n,x) | `\sqrt[n]{x}` | корень степени n из x | root of degree n of x | x 的 n 次方根 |
-| Stacked fraction | `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}` | дробь … делённое на … конец дроби | fraction … over … end fraction | 分数 b 分之 a 分数结束 |
+| ∛x | `\sqrt[3]{x}` | кубический корень из икс | cube root of ex | 艾克斯的三次方根 |
+| Stacked fraction | `\frac{a}{b}`, `\dfrac{a}{b}`, `\tfrac{a}{b}` | дробь, числитель …, знаменатель …, конец дроби | fraction … over …, end fraction | 分数 b 分之 a，分数结束 |
 | sin, cos, tan | `\sin \cos \tan` | синус, косинус, тангенс | sine, cosine, tangent | 正弦, 余弦, 正切 |
 | log, ln, abs | `\log \ln \abs` | логарифм, натуральный логарифм, модуль | logarithm, natural logarithm, absolute value | 对数, 自然对数, 绝对值 |
 | ∫, ∬, ∭, ∮ | `\int \iint \iiint \oint` | интеграл, двойной, тройной, контурный интеграл | integral, double, triple, contour integral | 积分, 二重积分, 三重积分, 围道积分 |
@@ -27,7 +29,7 @@ From lowest to highest, the grammar binds implications, logical disjunction and 
 | ∈, ∉ | `\in \notin` | принадлежит, не принадлежит | belongs to, does not belong to | 属于, 不属于 |
 | ∀, ∃ | `\forall \exists` | для любого, существует | for all, there exists | 对任意, 存在 |
 | ∪, ∩ | `\cup \cap` | объединение, пересечение | union, intersection | 并, 交 |
-| ∇, ∇·, ∇×, ∇² | `\nabla`, with `\cdot`, `\times`, `^2` | градиент, дивергенция, ротор, лапласиан | gradient, divergence, curl, laplacian | 梯度, 散度, 旋度, 拉普拉斯算子 |
+| ∇, ∇·, ∇×, ∇² | `\nabla`, with `\cdot`, `\times`, `^2` | градиент, дивергенция, ротор, лапласиан | gradient, divergence, curl, Laplacian | 梯度, 散度, 旋度, 拉普拉斯算子 |
 | !, !! | `!`, `!!` | факториал, двойной факториал | factorial, double factorial | 阶乘, 双阶乘 |
 | binom(n;k) | `\binom{n}{k}` | биномиальный коэффициент | binomial coefficient | 二项式系数 |
 | x₁, v⃗ | `x_{1}`, `\vec{v}` | с индексом, вектор | subscript, vector | 下标, 向量 |
@@ -36,13 +38,17 @@ From lowest to highest, the grammar binds implications, logical disjunction and 
 
 Select `form=words` to get the written reading of a tree. The reader marks the end of compound operations. The inverse parser uses these phrases to recover the scope of fractions, roots, scripts, derivatives, limits, integrals, quantifiers, vectors and table rows. Chinese uses adjoining phrases without spaces. Use `direction=parse` with `syntax=latex`, `mathml`, `content_mathml` or `unicode` to recover notation. Use `form=evaluate` to calculate directly from the reading. The supported grammar is the controlled reading from this engine. Free dictation may require rewording.
 
+Formula readings and `evaluation.words` use sentence case in Russian and English. Pauses and the final full stop are optional on input. Chinese uses `，` and `。`. The parser also accepts the earlier unpunctuated readings. Quoted data and literal identifiers retain their case. The original source distinguishes decimal separators even when two spellings have the same reading.
+
+The reader counts adjacent identical delimiters. For example, `((x+y))` starts with “Open two parentheses”. A parenthesized argument keeps its own pair. The reader distinguishes subtraction from a following negative sign, and `x+x+x` retains both additions. In a derivative the order supplies the multiplicity of a single variable. A mixed derivative describes consecutive runs in order, so “twice with respect to ex, with respect to why” means `x, x, y`. See the [round-trip tests](../tests/formula_reading.rs).
+
 The following readings recover `∫₀¹ x² dx`. They also evaluate to `1/3` in the [spoken calculation tests](../tests/fixtures/spoken_eval.tsv).
 
 | Language | Reading |
 | --- | --- |
-| ru-RU | интеграл нижний предел ноль верхний предел один подынтегральная функция икс в степени два по икс конец интеграла |
-| en-US | integral from zero to one of ex to the power of two with respect to ex end integral |
-| zh-CN | 积分下限零上限一被积函数艾克斯的二次方对艾克斯积分结束 |
+| ru-RU | Интеграл, нижний предел ноль, верхний предел один, подынтегральная функция икс в квадрате по икс, конец интеграла. |
+| en-US | Integral from zero to one of ex squared with respect to ex, end integral. |
+| zh-CN | 积分下限零上限一被积函数艾克斯的平方对艾克斯，积分结束。 |
 
 Additional vocabulary includes `cot sec csc exp sinh cosh tanh arcsin arccos arctan det tr norm`, set inclusion, empty sets, set difference, number domains, logical operators and arrows. See the [complete term tables](../src/languages/math.rs) and [command aliases](../src/expression/symbols.rs).
 
