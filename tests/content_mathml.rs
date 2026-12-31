@@ -49,6 +49,37 @@ fn strict(input: &str) -> String {
 }
 
 #[test]
+fn local_functions_do_not_export_as_invalid_native_calls() {
+    for input in [
+        "floor(x,y)",
+        "quotient(x)",
+        "factorof(g(x))",
+        "transpose(x,y)",
+        "map(x)",
+        "first(x,y)",
+        "subset(x)",
+        "selector(x)",
+        "identifier(x,y)",
+        "cerror(x,y)",
+    ] {
+        let a = run(input, Form::Words).unwrap();
+        let (name, _) = input.split_once('(').unwrap();
+        for xml in [a.notation.unwrap().content_mathml, strict(input)] {
+            assert!(xml.contains(&format!("<ci>{name}</ci>")), "{xml}");
+            let b = run(&xml, Form::Words).unwrap_or_else(|e| panic!("{xml} {e:?}"));
+            assert_eq!(a.ast, b.ast, "{input} → {xml}");
+            assert_eq!(a.text, b.text, "{input} → {xml}");
+        }
+    }
+    for (input, symbol) in [("floor(x)", "<floor/>"), ("quotient(x,y)", "<quotient/>")] {
+        let xml = run(input, Form::ContentMathml).unwrap().text;
+        assert!(xml.contains(symbol), "{xml}");
+    }
+    // Explicit native operators still have to obey the input grammar.
+    assert!(run("<apply><floor/><ci>x</ci><ci>y</ci></apply>", Form::Words).is_err());
+}
+
+#[test]
 fn entire_content_vocabulary_and_evaluation() {
     let mut seen = BTreeSet::new();
     let mut failures = vec![];

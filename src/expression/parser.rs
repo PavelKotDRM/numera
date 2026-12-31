@@ -122,6 +122,8 @@ impl Parser {
             Number(literal) => self.node(Expr::Number { literal }, 1),
             Id(name) => self.node(Expr::Identifier { name }, 1),
             Symbol(symbol) => self.node(Expr::Symbol { symbol }, 1),
+            // A TeX atom scopes scripts without a visible pair of brackets.
+            MathOrd => self.enclosed(Brace, EndBrace, depth),
             Op(op @ ("+" | "-" | "±" | "∓")) => self.unary(op, depth),
             Prefix(op) => self.unary(op, depth),
             Large(op) => self.large(op, depth),
@@ -321,6 +323,7 @@ impl Parser {
                 if !matches!(
                     self.peek(),
                     Brace
+                        | MathOrd
                         | Id(_)
                         | Function(_)
                         | Number(_)
@@ -416,6 +419,7 @@ impl Parser {
         matches!(
             self.peek(),
             Number(_)
+                | MathOrd
                 | Fence(_)
                 | Id(_)
                 | Symbol(_)
@@ -818,6 +822,12 @@ impl Parser {
     }
 
     fn binary(&mut self, mut a: Node, op: &str, mut b: Node) -> Res<Node> {
+        // A trailing subscript can finish an already raised base (x²₂³).
+        // Make its scope explicit before adding another exponent.
+        if op == "^" && matches!(&a.expr, Expr::Binary { op, .. } if op == "^") {
+            let height = a.height + 1;
+            a = self.node(Expr::Group { arg: a.boxed() }, height)?;
+        }
         let h = 1 + a.height.max(b.height);
         if op == "radical" {
             if let Expr::Group { arg } = a.expr {
@@ -966,7 +976,7 @@ impl Parser {
                     ("*", true)
                 }
                 Id(_) | Function(_) | Fence(_) | Left | SizedLeft | SquareRoot | Fraction
-                | Binomial | Begin(_) | BeginText(_) | Large(_) | Angle | Symbol(_)
+                | MathOrd | Binomial | Begin(_) | BeginText(_) | Large(_) | Angle | Symbol(_)
                     if !self.binding_variable && implicit_product(&lhs.expr, self.peek()) =>
                 {
                     ("*", true)
@@ -1043,6 +1053,15 @@ fn power_accent(tokens: &[Token]) -> Option<(&'static str, usize)> {
         [Brace, Post(p @ ("′" | "″" | "‴" | "⁗" | "°")), EndBrace, ..] => Some((p, 3)),
         [Brace, Post("′"), Post("′"), EndBrace, ..] => Some(("″", 4)),
         [Brace, Post("′"), Post("′"), Post("′"), EndBrace, ..] => Some(("‴", 5)),
+        [
+            Brace,
+            Post("′"),
+            Post("′"),
+            Post("′"),
+            Post("′"),
+            EndBrace,
+            ..,
+        ] => Some(("⁗", 6)),
         [Brace, Op("+" | "-"), EndBrace, ..] | [Op("+" | "-"), EndBrace, ..] => {
             let braced = tokens[0] == Brace;
             Some((

@@ -56,8 +56,13 @@ fn shared_angular_reading() {
             let q = Request::new(s, l, Kind::Expression);
             let a = run(&q);
             let stop = if l == Locale::Zh { '。' } else { '.' };
-            assert_eq!(a.text, format!("{expected}{stop}"), "{s} {l}");
-            let mut inv = Request::new(expected, l, Kind::Expression);
+            let formula = if l == Locale::Ru && s == "α=30.5°" {
+                "Альфа равна углу в тридцать точка пять градуса"
+            } else {
+                expected
+            };
+            assert_eq!(a.text, format!("{formula}{stop}"), "{s} {l}");
+            let mut inv = Request::new(formula, l, Kind::Expression);
             inv.direction = Direction::Parse;
             assert_eq!(a.ast, run(&inv).ast, "{s} {l}");
             let f = a.notation.unwrap();
@@ -94,7 +99,9 @@ fn russian_agreement_and_layout() {
         assert_eq!(a.text, format!("{w}."), "{s}");
         let mut inv = Request::new(w, Locale::Ru, Kind::Expression);
         inv.direction = Direction::Parse;
-        assert_eq!(a.value.replace(',', "."), run(&inv).value, "{s}");
+        let parsed = run(&inv);
+        assert_eq!(a.value, parsed.value, "{s}");
+        assert_eq!(a.ast, parsed.ast, "{s}");
     }
     assert_eq!(
         read("30°", Locale::Ru, Kind::Expression),

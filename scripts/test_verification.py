@@ -23,9 +23,11 @@ class VerifyArchive(unittest.TestCase):
             "README.md", "LICENSE", "CHANGELOG.md", "Docs/api-v1.md", "Docs/ci.md",
             "Docs/languages.md", "Docs/notation-v1.md", "Docs/examples.html",
             "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md", "Docs/phones-ru.md",
-            "examples/queries.jsonl", "examples/dictionaries.json",
+            "Docs/server-ru.md", "examples/queries.jsonl", "examples/dictionaries.json",
             "numera.exe", "numera-http.exe", "numera-gui.exe", "THIRD-PARTY-NOTICES.txt",
         )}
+        self.files["api/numera.proto"] = (verifier.ROOT / "api/numera.proto").read_bytes()
+        self.original = self.files.copy()
 
     def write_zip(self, extra=None):
         with zipfile.ZipFile(self.zip, "w") as archive:
@@ -34,7 +36,7 @@ class VerifyArchive(unittest.TestCase):
             if extra:
                 archive.writestr(extra, b"extra")
             archive.writestr(verifier.MANIFEST, "".join(
-                f"{sha256(b'content').hexdigest()}  {name}\n" for name in sorted(self.files)
+                f"{sha256(content).hexdigest()}  {name}\n" for name, content in sorted(self.original.items())
             ))
 
     def test_exact_hashes_and_file_set(self):
@@ -43,6 +45,15 @@ class VerifyArchive(unittest.TestCase):
         self.write_zip("unexpected.txt")
         with self.assertRaisesRegex(ValueError, "checksum"):
             verifier.contents(self.zip)
+
+    @patch.object(verifier, "smoke")
+    def test_stale_grpc_contract_is_rejected_even_with_matching_hashes(self, smoke):
+        self.files["api/numera.proto"] = b"old"
+        self.original = self.files.copy()
+        self.write_zip()
+        with self.assertRaisesRegex(ValueError, "gRPC contract"):
+            verifier.verify(self.zip, native=True)
+        smoke.assert_not_called()
 
     @patch.object(verifier, "smoke")
     def test_modified_binary_is_never_run(self, smoke):

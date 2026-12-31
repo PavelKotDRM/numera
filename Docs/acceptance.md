@@ -1,4 +1,36 @@
-# Verification of Numera 0.8.0
+# Verification of Numera 0.9.0
+
+December 31, 2026 · rule set `1.8.0` · Rust 1.101.0.
+
+## Formula readings
+
+The [83 source cases](../tests/fixtures/formula_decimal_commas.tsv) that lost their decimal commas in version 0.8.0 now recover the original expression trees. The [regression test](../tests/formula_reading.rs) checks the spoken round trip and re-imports plain text, LaTeX, Unicode, Presentation MathML and Content MathML. A [randomized property](../tests/properties.rs) also exercises mixed decimal spellings. Earlier readings that did not distinguish a point from a comma cannot reveal the original spelling. The [Russian guide](math-ru.md) explains the choices for source and value mode.
+
+Two supplementary CLI sweeps generated 25,719 and 41,814 inputs across the three languages, including intentionally invalid combinations. For all 23,830 and 38,979 successful readings, parsing the words recovered the original expression tree, including every numeric literal. No separator normalization was used for comparison.
+
+Re-importing the five written representations of those 62,809 expressions yielded 314,045 successful parses. Plain text, LaTeX, Unicode and Presentation MathML preserved all trees. In 159 Content MathML cases, the semantic representation normalized a named construct, for example `subset(x,y)` to `x⊆y`, `grad(x)` to `∇{x}` or `transpose(x)` to `x^T`. All 159 were independent of decimal punctuation. Use the original source or the AST when an alias itself matters. [Notation details](notation-v1.md) and [boundary tests](../tests/notation.rs) cover grouped exponents, postfix operators and nested collections.
+
+## Server and administration
+
+The [server tests](../tests/server.rs) exercise HTTP/1.1 and HTTP/2, HTTPS, client certificates, WS and WSS, REST, JSON-RPC, JSON Lines, gRPC, raw TCP, TLS and local IPC. They check shared quotas, malformed requests, authentication, disabled routes, listener cleanup and rollback after a failed restart. The [console tests](../tests/server_cli.rs) check configuration files, localized help, credential handling and live edits. GUI tests cover switching workspaces, editing, validation, rollback, applying changes, stopping and keeping file credentials out of the editor.
+
+An independent Python client generated bindings from [numera.proto](../api/numera.proto) and called all five methods with grpcio 1.86.1 over TLS. REST and JSON-RPC were exercised over TLS 1.2 and 1.3, and JSON Lines over TCP with TLS. The [Russian server guide](server-ru.md) includes setup and examples.
+
+## Local checks
+
+| Check | Result |
+| --- | --- |
+| Windows x64 | 259 tests passed in debug, serial release and static-CRT release builds. The static release and the standalone library release (203 tests) each ran 20,000 cases per property across 22 properties. |
+| Linux x64 | Cross-built binaries ran on Ubuntu 24.04 in a local container without external networking. All 256 tests in 30 test executables passed with 1,024 cases per property. The CLI completed all 52 samples. The service and console both cleaned up their Unix sockets on SIGTERM. The token file and socket had mode `0600`. |
+| Desktop | Windows screenshots were checked for all three languages. The Linux tests exercised synthetic GUI frames. Native macOS windows and the Linux AT-SPI session were not checked locally. |
+| Validation | Draft 2020-12 JSON Schemas covered 771 valid requests, 38 expected rejections and 809 replies. The [MathML validator](../scripts/validate_mathml.ps1) checked 1,732 exports in both profiles and 60 displayed formulas against the [W3C MathML 3 schemas](https://www.w3.org/Math/XMLSchema/mathml3/). |
+| Tooling | Formatting, Clippy with warnings denied, independent CLI, GUI and HTTP builds, API documentation, generated galleries, XML entities and seven Python tooling tests passed. Cargo Audit checked 524 locked dependencies against 1,712 RustSec advisories with no findings. |
+
+The [macOS release job](../scripts/ci_build.py) now runs the Rust test harness serially. [Workflow tests](../scripts/test_ci_build.py) check the flags for both Apple architectures and the other hosts. The 250 ms conversion deadline and the test assertions remain in force. In 80 fresh Windows processes, 40 serial and 40 parallel, all 1,120 technical text checks passed. A cross-check of all targets for Apple Silicon succeeded. A native macOS run on the hosted runner is still required to confirm the timing fix.
+
+---
+
+# Archived verification of Numera 0.8.0
 
 December 31, 2026 · rule set `1.7.0` · Rust 1.101.0 · Windows x64.
 

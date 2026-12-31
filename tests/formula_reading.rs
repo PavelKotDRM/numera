@@ -24,6 +24,148 @@ fn reading(src: &str, l: Locale) -> String {
 }
 
 #[test]
+fn all_reported_decimal_commas_survive_spoken_round_trip() {
+    let rows = include_str!("fixtures/formula_decimal_commas.tsv")
+        .lines()
+        .skip(1);
+    let mut count = 0;
+    for row in rows {
+        let (source, decimals) = row.split_once('\t').unwrap();
+        let mut request = Request::new(source, Locale::Ru, Kind::Expression);
+        let original = complete(&request);
+        request.direction = Direction::Parse;
+        request.input = original.text.clone().into();
+        let parsed = complete(&request);
+        assert_eq!(parsed.ast, original.ast, "{source} via {}", original.text);
+        assert_eq!(parsed.value, original.value, "{source}");
+        assert_eq!(parsed.text, original.value, "{source}");
+        let notation = parsed.notation.unwrap();
+        for decimal in decimals.split_whitespace() {
+            assert!(parsed.text.contains(decimal), "{source}: {}", parsed.text);
+            assert!(notation.latex.contains(decimal), "{source}");
+            assert!(notation.unicode.contains(decimal), "{source}");
+            assert_eq!(
+                notation
+                    .mathml
+                    .matches(&format!("<mn>{decimal}</mn>"))
+                    .count(),
+                decimals
+                    .split_whitespace()
+                    .filter(|&n| n == decimal)
+                    .count(),
+                "changed number of decimal literals in {source}"
+            );
+        }
+        for (syntax, text) in [
+            (Syntax::Text, parsed.text),
+            (Syntax::Latex, notation.latex),
+            (Syntax::Mathml, notation.mathml),
+            (Syntax::Unicode, notation.unicode),
+            (Syntax::ContentMathml, notation.content_mathml),
+        ] {
+            let mut probe = Request::new(text, Locale::Ru, Kind::Expression);
+            probe.syntax = Some(syntax);
+            assert_eq!(complete(&probe).ast, original.ast, "{syntax}: {source}");
+        }
+        count += 1;
+    }
+    assert_eq!(count, 83);
+}
+
+#[test]
+fn each_number_keeps_its_own_separator_and_precision() {
+    let l = Locale::Ru;
+    for (input, expected) in [
+        ("1,20", "Одна целая двадцать сотых."),
+        ("1.20", "Один точка два ноль."),
+        (
+            "1,20+1.20",
+            "Одна целая двадцать сотых плюс один точка два ноль.",
+        ),
+        ("x=1.5", "Икс равен числу один точка пять."),
+        ("x=1,5", "Икс равен одной целой пяти десятым."),
+        ("√1,2", "Квадратный корень из одной целой двух десятых."),
+        ("√1.2", "Квадратный корень из числа один точка два."),
+    ] {
+        assert_eq!(reading(input, l), expected);
+    }
+    for input in [
+        "+01,20-01.20",
+        "-0,00+0.0",
+        "x≤-1,01",
+        "x≈-0.500",
+        "x→0,50⁺",
+        "x→-0.50⁺",
+        "α=1,20°",
+        "α=1.20°",
+        "sin(30,50°)",
+        "cos(30.50°)",
+        "x^{1,20}",
+        "x^{1.20}",
+        "√√1.2",
+        "∛2,500",
+        "0,1234567890",
+        "0.1234567890",
+        "f((1,20);2.3)",
+        r"\frac{0,0010}{0.0010}",
+        r"\sqrt[1.20]{2,30}",
+        "∂²/∂x²{x+01,0}",
+        "1,20+1.20+1,20",
+        r#""строка 1,2 и 1.2" + 1,20"#,
+    ] {
+        reading(input, l);
+    }
+    for (words, value) in [
+        ("Один запятая два ноль.", "1,20"),
+        ("Один точка два ноль.", "1.20"),
+        ("Одна целая двадцать сотых.", "1,20"),
+        (
+            "Икс плюс один запятая два минус один точка два.",
+            "x+1,2-1.2",
+        ),
+    ] {
+        let mut request = Request::new(words, l, Kind::Expression);
+        request.direction = Direction::Parse;
+        assert_eq!(complete(&request).text, value);
+    }
+    let mut q = Request::new("01,20+01.20", l, Kind::Expression);
+    q.mode = Mode::Value;
+    assert_eq!(complete(&q).value, "1.2+1.2");
+    round_trip(q.clone());
+    q.mode = Mode::Source;
+    q.form = Form::Evaluate;
+    assert_eq!(complete(&q).value, "12/5");
+}
+
+#[test]
+fn content_mathml_keeps_the_number_portable_and_the_spelling_local() {
+    let source = "01,20+01.20";
+    for strict in [false, true] {
+        let mut q = Request::new(source, Locale::Ru, Kind::Expression);
+        if strict {
+            q.context.insert("content_profile".into(), "strict".into());
+        }
+        let original = complete(&q);
+        q.direction = Direction::Parse;
+        q.input = original.text.into();
+        q.syntax = Some(Syntax::ContentMathml);
+        let xml = complete(&q).text;
+        assert_eq!(xml.matches("numera-decimal-comma").count(), 1);
+        assert_eq!(xml.matches(">01.20</cn>").count(), 2);
+        q.direction = Direction::Render;
+        q.input = xml.into();
+        assert_eq!(complete(&q).ast, original.ast);
+        for &l in &[Locale::En, Locale::Zh] {
+            q.locale = l;
+            assert_eq!(complete(&q).value, "01.20+01.20");
+        }
+        q.locale = Locale::Ru;
+        q.mode = Mode::Value;
+        assert_eq!(complete(&q).value, "1.2+1.2");
+    }
+}
+
+#[test]
 fn one_pair_for_a_grouped_argument() {
     for (l, open, close) in [
         (Locale::Ru, "открывается скобка", "закрывается скобка"),
@@ -205,6 +347,189 @@ fn signs_differentiation_and_scopes_keep_their_meaning() {
 }
 
 #[test]
+fn decimal_commas_in_argument_lists_rows_and_intervals_are_unambiguous() {
+    for (source, expected) in [
+        ("f(1,20;2.30)", "1,20"),
+        ("f(1{,}20)", "1,20"),
+        ("x∈[1{,}20;2.30]", "1,20"),
+        ("x∈[-0.50;∞]", "0.50"),
+        ("x_{1{,}20}", "1,20"),
+        ("⟨1,20;2,30⟩", "2,30"),
+        ("{1,20;2,30}", "2,30"),
+        (r"\sqrt[1,20]{x}", "1,20"),
+        ("root(1,20;3,5)", "1,20"),
+        ("root(3,1,20)", "1,20"),
+        (r"\frac{-001,20}{+001.20}", "001,20"),
+        ("frac(1,20;2,30)", "1,20"),
+        (r"\begin{pmatrix}1,20&2.30\\3.4&5,6\end{pmatrix}", "5,6"),
+        (r"\begin{matrix}\frac{1,20}{3.4}&0\end{matrix}", "1,20"),
+        (
+            "<math><mrow><mi>f</mi><mo>(</mo><mn>1,20</mn><mo>)</mo></mrow></math>",
+            "1,20",
+        ),
+    ] {
+        let mut req = Request::new(source, Locale::Ru, Kind::Expression);
+        let a = complete(&req);
+        assert!(
+            serde_json::to_string(&a.ast).unwrap().contains(expected),
+            "{source}: {:?}",
+            a.ast
+        );
+        round_trip(req.clone());
+        let n = a.notation.unwrap();
+        for (syntax, value) in [
+            (Syntax::Text, a.value),
+            (Syntax::Latex, n.latex),
+            (Syntax::Unicode, n.unicode),
+            (Syntax::Mathml, n.mathml),
+            (Syntax::ContentMathml, n.content_mathml),
+        ] {
+            req.syntax = Some(syntax);
+            req.input = value.into();
+            assert_eq!(complete(&req).ast, a.ast, "{source} via {req:?}");
+        }
+    }
+    let response = |source| {
+        complete(&Request::new(source, Locale::Ru, Kind::Expression))
+            .ast
+            .unwrap()
+    };
+    assert!(matches!(response("f(1,2)"), Expr::Apply { args, .. } if args.len() == 2));
+    assert!(matches!(response("[1,2;3,4]"), Expr::Matrix { rows, .. }
+        if rows.len()==2 && rows.iter().all(|r| r.len()==2)));
+}
+
+#[test]
+fn nested_structures_have_distinct_cues_even_where_the_names_coincide() {
+    for (locale, vector, interval, then) in [
+        (
+            Locale::Ru,
+            "Стрелка над вектором с координатами",
+            "Отрезок с границами",
+            "затем",
+        ),
+        (
+            Locale::En,
+            "Arrow over the vector with components",
+            "Closed interval with endpoints",
+            "then",
+        ),
+        (Locale::Zh, "上方带箭头的向量坐标", "闭区间的端点为", "然后"),
+    ] {
+        assert!(reading("vec(⟨1,2⟩)", locale).starts_with(vector));
+        assert!(reading("[[1,2],2]", locale).starts_with(interval));
+        for src in ["x∈[[1,2],2]", "[x+1,2]", "∀x∈[x+1,2]:x>0", "[[x+1,2],3]"] {
+            reading(src, locale);
+        }
+        for src in ["+-±1", "-+∓1"] {
+            let words = reading(src, locale);
+            assert!(words.contains(then), "{src}: {words}");
+        }
+    }
+}
+
+#[test]
+fn spoken_functions_intervals_derivatives_and_matrix_rows_use_local_word_order() {
+    let matrix = r"\begin{pmatrix}1&2\\3&4\end{pmatrix}";
+    for (locale, source, expected) in [
+        (
+            Locale::Ru,
+            "x∈[1,2]",
+            "Икс принадлежит отрезку от одного до двух.",
+        ),
+        (
+            Locale::Ru,
+            "x=1,20+2.30",
+            "Икс равен выражению одна целая двадцать сотых плюс два точка три ноль.",
+        ),
+        (
+            Locale::Ru,
+            "x→-0.50⁺",
+            "Икс стремится к числу минус ноль точка пять ноль справа.",
+        ),
+        (
+            Locale::Ru,
+            "∫₀¹ x² dx",
+            "Интеграл от нуля до единицы, подынтегральная функция икс в квадрате по икс, конец интеграла.",
+        ),
+        (Locale::En, "log₂(8)", "Log base two of eight."),
+        (Locale::En, "f′(2)", "Ef prime at two."),
+        (Locale::En, "sin(x)", "Sine of ex."),
+        (
+            Locale::En,
+            "sin(30°)",
+            "Sine of an angle of thirty degrees.",
+        ),
+        (
+            Locale::En,
+            "x∈[1,2]",
+            "Ex belongs to the closed interval from one to two.",
+        ),
+        (
+            Locale::En,
+            "∂²/∂x²{x³}",
+            "Second partial derivative of ex cubed with respect to ex, end derivative.",
+        ),
+        (
+            Locale::En,
+            "∑_{i=1}^{3} i²",
+            "Sum from eye equals one to three of eye squared, end sum.",
+        ),
+        (Locale::Zh, "f′(2)", "艾弗一撇在二处的值。"),
+        (Locale::Zh, "log₂(8)", "以二为底，八的对数。"),
+        (Locale::Zh, "x∈[1,2]", "艾克斯属于从一到二的闭区间。"),
+        (
+            Locale::Zh,
+            "∂²/∂x²{x³}",
+            "二阶偏导数，函数为艾克斯的立方，对艾克斯，求导结束。",
+        ),
+        (
+            Locale::Zh,
+            "∫₀¹ x² dx",
+            "积分，下限为零，上限为一，被积函数为艾克斯的平方，积分变量为艾克斯，积分结束。",
+        ),
+    ] {
+        assert_eq!(reading(source, locale), expected, "{locale} {source}");
+    }
+    for (locale, first, second, old_heading) in [
+        (Locale::Ru, "первая строка", "вторая строка", "строка"),
+        (Locale::En, "first row", "second row", "row"),
+        (Locale::Zh, "第一行", "第二行", "行"),
+    ] {
+        let current = reading(matrix, locale);
+        assert!(
+            current.contains(first) && current.contains(second),
+            "{current}"
+        );
+        let mut retry = Request::new(current.replace(second, first), locale, Kind::Expression);
+        retry.direction = Direction::Parse;
+        assert!(convert(&retry).is_err());
+        retry.input = current
+            .replace(first, old_heading)
+            .replace(second, old_heading)
+            .into();
+        assert_eq!(
+            complete(&retry).ast,
+            complete(&Request::new(matrix, locale, Kind::Expression)).ast
+        );
+        for source in [
+            "f(-2)",
+            "g(+x)",
+            "log₂(-8)",
+            "log_{-2}(3)",
+            "f(∞)",
+            "x∈[-1,2]",
+            "∀x∈[1,2]:x>0",
+            "[1,2]∩[2,3]",
+            "∫_{-∞}^{∞}1/(1+x²) dx",
+            "∂²/∂x∂y{x*y}",
+        ] {
+            reading(source, locale);
+        }
+    }
+}
+
+#[test]
 fn domains_and_inflected_numbers() {
     for (src, expected) in [
         (
@@ -223,13 +548,14 @@ fn domains_and_inflected_numbers() {
         ("x∉∅", "Икс не принадлежит пустому множеству."),
         ("x→0⁺", "Икс стремится к нулю справа."),
         ("x→-∞", "Икс стремится к минус бесконечности."),
-        ("x<3.5", "Икс меньше трёх целых пяти десятых."),
+        ("x<3,5", "Икс меньше трёх целых пяти десятых."),
+        ("x<3.5", "Икс меньше числа три точка пять."),
         ("x≥0", "Икс больше или равно нулю."),
         ("x=2", "Икс равен двум."),
         ("α=0", "Альфа равна нулю."),
         ("β≠+3", "Бета не равна плюс трём."),
         (
-            "y≈1.5",
+            "y≈1,5",
             "Игрек приблизительно равен одной целой пяти десятым.",
         ),
         ("√16", "Квадратный корень из шестнадцати."),

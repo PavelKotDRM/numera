@@ -12,12 +12,14 @@ fn elem(tag: &str, body: &str) -> String {
     format!("<{tag}>{body}</{tag}>")
 }
 fn cn(s: &str) -> String {
-    let kind = if s.contains(['.', ',']) {
-        "real"
-    } else {
-        "integer"
-    };
-    format!(r#"<cn type="{kind}">{}</cn>"#, xml(&s.replace(',', ".")))
+    if s.contains(',') {
+        return format!(
+            r#"<cn type="real" class="{DECIMAL_COMMA}">{}</cn>"#,
+            xml(&s.replace(',', "."))
+        );
+    }
+    let kind = if s.contains('.') { "real" } else { "integer" };
+    format!(r#"<cn type="{kind}">{}</cn>"#, xml(s))
 }
 fn ci(s: &str) -> String {
     elem("ci", &xml(s))
@@ -71,6 +73,17 @@ fn render<const STRICT: bool>(e: &Expr) -> String {
     let many = |items: &[Expr]| items.iter().map(write).collect::<String>();
     let apply = operation::<STRICT>;
     let op_xml = operator::<STRICT>;
+    if let Apply { function, args } = e
+        && let Identifier { name } = function.as_ref()
+        && (dictionary::fixed_arity(name).is_some_and(|n| n != args.len())
+            || (matches!(name.as_str(), "selector" | "subset" | "prsubset") && args.len() < 2))
+        && !args.iter().any(|e| {
+            matches!(e, Apply { function, .. }
+            if matches!(&**function, Identifier { name } if bind::qualifier(name)))
+        })
+    {
+        return app(&ci(name), &many(args));
+    }
     if STRICT && let Some(s) = strict::special(e) {
         return s;
     }
@@ -532,7 +545,13 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
                 );
             }
             ("identifier", [Text { text }]) => return ci(text),
-            ("identifier", [_, _, ..]) => {
+            // A mixed <ci> token contains actual text. With only presentation
+            // children the reader would interpret identifier(x,y) as x*y.
+            ("identifier", [_, _, ..])
+                if args
+                    .iter()
+                    .any(|e| matches!(e, Text { text } if !text.trim().is_empty())) =>
+            {
                 return elem("ci", &args.iter().map(token_part).collect::<String>());
             }
             ("boxed", [value]) => return strict::marked("boxed", "ident", &write(value)),
@@ -582,7 +601,17 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
                 };
                 return format!("<csymbol{attr}>{name}</csymbol>");
             }
-            ("apply" | "bind" | "declare" | "cerror" | "list" | "lambda", [_, ..]) => {
+            ("cerror", [head, rest @ ..]) => {
+                let first = write(head);
+                let is_symbol = first.starts_with("<csymbol");
+                let body = first + &many(rest);
+                return if is_symbol {
+                    elem("cerror", &body)
+                } else {
+                    app(&ci(key), &body)
+                };
+            }
+            ("apply" | "bind" | "declare" | "list" | "lambda", [_, ..]) => {
                 if key == "lambda"
                     && let Some((body, params)) = args.split_last()
                     && params.iter().all(|v| matches!(v, Identifier { .. }))

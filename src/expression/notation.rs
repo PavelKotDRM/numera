@@ -122,13 +122,23 @@ impl Part {
 }
 
 fn expression(expr: &Expr) -> Part {
+    expression_in(expr, false)
+}
+
+fn expression_in(expr: &Expr, list: bool) -> Part {
     use Expr::*;
     match expr {
         Text { text } => Part::atom(
             literal::tex(text),
             format!("<mtext>{}</mtext>", literal::xml(text)),
         ),
-        Number { literal } => Part::number(literal),
+        Number { literal } => {
+            let mut part = Part::number(literal);
+            if list && literal.contains(',') {
+                part.tex = part.tex.replace(',', "{,}");
+            }
+            part
+        }
         Identifier { name } => Part::id(name),
         Group { arg } => {
             let a = expression(arg);
@@ -138,10 +148,15 @@ fn expression(expr: &Expr) -> Part {
             )
         }
         Unary { op, arg } if matches!(op.as_str(), "+" | "-" | "±" | "∓") => {
-            expression(arg).signed(op)
+            expression_in(arg, list).signed(op)
         }
         Binary { op, left, right } => {
-            expression(left).binary(product_sign(op, left, right), expression(right))
+            let a = if op == "^" {
+                script_base(left, list, "^")
+            } else {
+                expression_in(left, list)
+            };
+            a.binary(product_sign(op, left, right), expression_in(right, list))
         }
         Fraction {
             numerator,
@@ -163,7 +178,7 @@ fn expression(expr: &Expr) -> Part {
             }
         }
         Call { name, arg } => {
-            let a = expression(arg);
+            let a = expression_in(arg, list && matches!(name.as_str(), "abs" | "norm"));
             if matches!(name.as_str(), "abs" | "norm")
                 && matches!(&**arg, Identifier { .. } | Number { .. })
             {
@@ -271,24 +286,29 @@ fn expression(expr: &Expr) -> Part {
             let a = if matches!(&**base,Identifier{name} if name=="log") {
                 Part::atom(r"\log", "<mi>log</mi>".into())
             } else {
-                expression(base)
+                script_base(base, list, "_")
             };
-            let b = expression(index);
+            let b = expression_in(index, true);
             Part::atom(
                 format!("{}_{{{}}}", a.tex, b.tex),
                 format!("<msub>{}{}</msub>", a.child(), b.child()),
             )
         }
         Postfix { op, arg } => {
-            let a = expression(arg);
+            let a = script_base(arg, list, op);
             if op == "°" {
                 Part::atom(
                     format!(r"{}^{{\circ}}", a.tex),
                     format!("<mrow>{}<mo>°</mo></mrow>", a.child()),
                 )
             } else if matches!(op.as_str(), "!" | "!!") {
+                let mark = if op == "!!" && matches!(&**arg, Postfix { op, .. } if op == "!") {
+                    r"\mathord{!!}"
+                } else {
+                    op
+                };
                 Part::atom(
-                    format!("{}{op}", a.tex),
+                    format!("{}{mark}", a.tex),
                     format!("<mrow>{}<mo>{op}</mo></mrow>", a.child()),
                 )
             } else {
@@ -306,10 +326,14 @@ fn expression(expr: &Expr) -> Part {
                     "⁻" => "−",
                     _ => op,
                 };
-                Part::atom(
-                    format!("{}{p}", a.tex),
-                    format!("<msup>{}<mo>{mark}</mo></msup>", a.child()),
-                )
+                let tex = if p.starts_with('\'')
+                    && matches!(&**arg, Postfix { op, .. } if matches!(op.as_str(), "′" | "″" | "‴" | "⁗"))
+                {
+                    format!("{}^{{{}}}", a.tex, r"\prime".repeat(p.len()))
+                } else {
+                    format!("{}{p}", a.tex)
+                };
+                Part::atom(tex, format!("<msup>{}<mo>{mark}</mo></msup>", a.child()))
             }
         }
         Apply { function, args } => {
@@ -412,7 +436,10 @@ fn expression(expr: &Expr) -> Part {
 }
 
 fn sequence(items: &[Expr]) -> (String, String) {
-    let parts = items.iter().map(expression).collect::<Vec<_>>();
+    let parts = items
+        .iter()
+        .map(|e| expression_in(e, true))
+        .collect::<Vec<_>>();
     (
         parts
             .iter()
@@ -445,7 +472,10 @@ fn matrix(style: MatrixStyle, rows: &[Vec<Expr>]) -> Part {
     };
     let mut xml = format!("{}<mtable{attr}>", fence(l));
     for row in rows {
-        let parts = row.iter().map(expression).collect::<Vec<_>>();
+        let parts = row
+            .iter()
+            .map(|e| expression_in(e, true))
+            .collect::<Vec<_>>();
         tex.push(
             parts
                 .iter()
@@ -468,6 +498,26 @@ fn matrix(style: MatrixStyle, rows: &[Vec<Expr>]) -> Part {
             format!("<mrow>{xml}</mrow>")
         },
     )
+}
+
+// Keep a second script separate in TeX. MathML already has an explicit
+// base slot. A limit's trailing braces would otherwise absorb the script.
+fn script_base(base: &Expr, list: bool, mark: &str) -> Part {
+    let mut part = expression_in(base, list);
+    let upper = !matches!(mark, "_" | "!" | "!!");
+    let wrap = match base {
+        Expr::Large { .. } => true,
+        Expr::Postfix { op, .. } => {
+            upper && matches!(op.as_str(), "′" | "″" | "‴" | "⁗" | "°" | "⁺" | "⁻")
+        }
+        Expr::Binary { op, .. } => upper && op == "^",
+        Expr::Subscript { .. } => mark == "_",
+        _ => false,
+    };
+    if wrap {
+        part.tex = format!(r"\mathord{{{}}}", part.tex);
+    }
+    part
 }
 
 fn large(

@@ -51,6 +51,24 @@ def notice_source(package, folder):
     return root, link
 
 
+def tonic_license(folder, packages, package):
+    """The two prost adapters omit their workspace's MIT text from the crate."""
+    for candidate in packages:
+        if (candidate["name"] != "tonic" or candidate["version"] != package["version"]
+                or candidate["repository"] != package["repository"]
+                or candidate["license"] != package["license"]):
+            continue
+        sibling = Path(candidate["manifest_path"]).parent
+        if sibling.parent != folder.parent:
+            continue
+        revisions = [p / ".cargo_vcs_info.json" for p in (folder, sibling)]
+        if all(p.is_file() for p in revisions):
+            hashes = [json.loads(p.read_bytes())["git"]["sha1"] for p in revisions]
+            if hashes[0] == hashes[1] and (sibling / "LICENSE").is_file():
+                return sibling / "LICENSE"
+    return None
+
+
 def third_party(triple):
     # Cross builds may use tools which are only built on the host.
     packages = {}
@@ -87,6 +105,11 @@ def third_party(triple):
             paths.add(folder / package["license_file"])
         if package["name"] == "epaint_default_fonts":
             paths.update(p for p in folder.rglob("*.txt") if p.is_file())
+        if not paths and package["name"] in {"tonic-prost", "tonic-prost-build"}:
+            shared = tonic_license(folder, packages.values(), package)
+            if shared:
+                paths.add(shared)
+                boundary = shared.parent
         refs = []
         for path in sorted(paths):
             if path.is_symlink() or not path.resolve().is_relative_to(boundary.resolve()):
@@ -121,7 +144,7 @@ def binary_files(triple, static_crt):
     host = OUT / "release" / ("numera.exe" if "windows" in HOST else "numera")
     if triple == HOST:
         host = build / ("numera" + suffix)
-    data = files("README.md", "LICENSE", "CHANGELOG.md", "Docs/*.md", "Docs/examples.html", "Docs/units.html", "examples/*.jsonl", "examples/dictionaries.json")
+    data = files("README.md", "LICENSE", "CHANGELOG.md", "api/numera.proto", "Docs/*.md", "Docs/examples.html", "Docs/units.html", "examples/*.jsonl", "examples/dictionaries.json")
     for name in BINS:
         exe = (build / (name + suffix)).read_bytes()
         if "windows" in triple:
@@ -150,7 +173,7 @@ def package(target, static_crt=False):
     source = target == "source"
     platform = "source" if source else PLATFORMS[target]
     base = f"Numera-{VERSION}-{platform}"
-    data = (files("Cargo.toml", "Cargo.lock", ".gitignore", "LICENSE", "build.rs", "*.md", "Docs/*.md",
+    data = (files("Cargo.toml", "Cargo.lock", ".gitignore", "LICENSE", "build.rs", "api/numera.proto", "*.md", "Docs/*.md",
                   ".github/**/*.yml", "locales/*.lang", "build_support/*.rs",
                   "examples/*.rs", "examples/*.html", "Docs/examples.html", "Docs/units.html", "examples/*.jsonl", "examples/dictionaries.json", "src/**/*.rs", "tests/**/*.rs",
                   "src/**/*.tsv", "tests/*.proptest-regressions", "tests/fixtures/*.tsv", "scripts/*.py", "scripts/*.ps1")

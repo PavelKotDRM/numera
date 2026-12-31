@@ -75,6 +75,83 @@ fn same_tree_speech_and_serialization() {
 }
 
 #[test]
+fn postfix_chains_and_superscripts_preserve_distinct_operators() {
+    for &locale in Locale::ALL {
+        for source in [
+            "3!‼",
+            "3‼!",
+            "x‼‼",
+            "x!!!",
+            "x!‼!",
+            "x!‼=6",
+            "(3!)!",
+            "x′⁗",
+            "x‴⁗",
+            "x⁗′",
+            "x″‴",
+            "x!′⁗",
+            "x′°",
+            "x°′",
+            "x°°",
+            "x²!",
+            "x²°",
+            "x²′",
+            "x→∞⁺",
+            "x→-∞⁺",
+            "x→+∞⁻",
+            "x→y²⁺",
+            "∅₂",
+            "∞³",
+            "x²₂²",
+            "x₂²₂",
+            "x_{1}₂₂",
+            "x_{1}₂²",
+            "x^x^2",
+            "x^{x_1}",
+            "x^{x_1!}",
+            "x^{x_{i+1}}",
+            "x^{x₂′(a)}",
+            "x^{x^{x_1}}",
+            "aBc_{x}",
+            "aBc_{1.20}",
+            "foo_bar_{n+1}",
+            "foo_bar₂",
+            "`x_1`",
+            "`x_1`_{2}",
+            "x_{`x_1`}",
+            "x^{x^2}",
+            "lim_{x→0}{x}²",
+            "lim_{x→0}{x}₂",
+            "lim_{x→0}{x}′",
+            "lim_{x→0}{x}!",
+            "∀x∈ℝ:{x}²",
+            "x+∀x∈ℝ:x²≥0",
+            "f′(x)",
+            "x₂!",
+        ] {
+            let a = run(&formula(source, locale));
+            let mut spoken = formula(&a.text, locale);
+            spoken.direction = Direction::Parse;
+            assert_eq!(a.ast, run(&spoken).ast, "{source} → {}", a.text);
+            let n = a.notation.unwrap();
+            for (syntax, text) in [
+                (Syntax::Text, a.value),
+                (Syntax::Latex, n.latex),
+                (Syntax::Unicode, n.unicode),
+                (Syntax::Mathml, n.mathml),
+                (Syntax::ContentMathml, n.content_mathml),
+            ] {
+                let mut q = formula(&text, locale);
+                q.syntax = Some(syntax);
+                let b = run(&q);
+                assert_eq!(a.ast, b.ast, "{locale:?} {syntax:?} {source} → {text}");
+                assert_eq!(a.text, b.text, "{locale:?} {syntax:?} {source} → {text}");
+            }
+        }
+    }
+}
+
+#[test]
 fn xml_namespaces_layout_and_entities() {
     let cases = [
         (
@@ -310,6 +387,31 @@ fn reject_unsupported_or_malformed_markup() {
         r"\frac12",
     ] {
         assert!(convert(&formula(s, Locale::En)).is_err(), "{s}");
+    }
+}
+
+#[test]
+fn serialization_does_not_double_count_nested_fractions_or_collections() {
+    for (open, close) in [
+        (r"\frac{1}{", "}"),
+        ("{1,", "}"),
+        ("⟨1;", "⟩"),
+        ("[1;", "]"),
+    ] {
+        let nested = |n: usize| format!("{}x{}", open.repeat(n), close.repeat(n));
+        let source = nested(limits::DEPTH - 1);
+        let a = run(&formula(&source, Locale::En));
+        let n = a.notation.unwrap();
+        for (syntax, value) in [(Syntax::Unicode, n.unicode), (Syntax::Mathml, n.mathml)] {
+            let mut req = formula(&value, Locale::En);
+            req.syntax = Some(syntax);
+            let b = run(&req);
+            assert_eq!(a.ast, b.ast, "{syntax:?} {source}");
+            assert_eq!(a.text, b.text, "{syntax:?} {source}");
+        }
+        let err = convert(&formula(&nested(limits::DEPTH), Locale::En)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::LimitExceeded);
+        assert_eq!(err.field.as_deref(), Some("depth"));
     }
 }
 

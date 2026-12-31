@@ -287,6 +287,13 @@ fn series_constants_and_functions() {
         (r"\sum_{i\in\{2,4,6\}} i", "", "12"),
         ("5!", "", "120"),
         ("6!!", "", "48"),
+        ("3!‼", "", "48"),
+        ("3‼!", "", "6"),
+        (
+            "<math><apply><factorial/><apply><factorial/><cn>3</cn></apply></apply></math>",
+            "",
+            "720",
+        ),
         ("0!", "", "1"),
         (r"\binom{10}{4}", "", "210"),
         (r"\log_2(8)", "", "3"),

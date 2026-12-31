@@ -1,6 +1,6 @@
 # Numera API v1
 
-Rules `1.7.0` are included in local build `0.8.0`. See `src/api.rs` for the shared types. Every interface takes a single request. The server keeps no conversion sessions. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
+Rules `1.8.0` are included in local build `0.9.0`. See `src/api.rs` for the shared types. Each conversion is independent. A batch groups several requests on the same transport. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
 
 ## Request
 
@@ -177,7 +177,7 @@ The current rules return a list of required fields.
     }
   ],
   "applied_context": {},
-  "rules_version": "1.7.0"
+  "rules_version": "1.8.0"
 }
 ```
 
@@ -196,7 +196,7 @@ Ask for the values identified by `fields[].field`. An empty `allowed` list accep
   "alternatives": [],
   "applied_context": {"case":"dative","gender":"masculine"},
   "rules": ["ru-RU.ordinal.mixed","mode.source"],
-  "rules_version": "1.7.0"
+  "rules_version": "1.8.0"
 }
 ```
 
@@ -240,12 +240,36 @@ The `shortest` policy round-trips the binary value when parsed back into the sam
 | `GET /v1/schema` | An object containing `rules_version`, `request` and `response` |
 | `GET /v1/catalog` | `limits`, reading `languages`, `ui_languages`, `sections` and `entries` by `locale` and `kind`. Each profile lists fields and a `parse` flag for reverse support. Entries include examples and available syntaxes |
 | `GET /health` | Process status and rule version |
+| `POST /v1/rpc` | JSON-RPC 2.0 over `application/json` |
+| `POST /v1/batch` | Newline-delimited requests with `application/x-ndjson` or `application/jsonl` |
+| `GET /v1/ws` | WebSocket upgrade on HTTP/1.1 |
 
 `200` covers `complete` and `needs_context`. Format errors use `400`, authentication `401`, route or method errors `404` or `405`, timeout `408`, conflicts and ambiguity `409`, size or core limits `413`, unsupported content type `415` and other semantic failures `422`. Rate or concurrency limits return `429`. Internal handler failures return `500`.
 
-The default address is `127.0.0.1:8787`. Set `NUMERA_BIND` to override it. The token is optional on loopback and compulsory on external addresses. When `NUMERA_TOKEN` is present, all routes expect `Authorization: Bearer <token>`. Use 32–256 printable ASCII characters without spaces. Use a random secret from a secret store and keep it out of URLs and logs.
+### Running the service
 
-The service speaks HTTP/1 without built-in TLS. Before exposing it across networks, configure TLS termination on a reverse proxy, address filtering, header and connection time limits and per-client quotas. Process limits are shared across clients and endpoints. See the [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
+`numera-http` and `numera-http serve` start HTTP/1.1 and HTTP/2 on `127.0.0.1:8787`. Cleartext HTTP/2 uses [prior knowledge](https://www.rfc-editor.org/rfc/rfc9113.html#section-3.3). Run `numera-http --help` for flags or see the [Russian server guide](server-ru.md) for all settings. Use `init --config FILE` to create a profile, `show` to inspect it and `check` to validate files and limits without binding. Select a profile with `--config FILE` or `NUMERA_CONFIG`. Environment settings override the profile, then explicit flags take precedence. Paths inside the profile are relative to its directory. The `gui` and `console` commands manage their own process without remote administration routes. With no subcommand, Numera starts `console` when all three standard streams are terminals and `serve` otherwise.
+
+Use `--bind IP:PORT`, `--tcp-bind IP:PORT`, `--local PATH` or `NUMERA_BIND`, `NUMERA_TCP_BIND` and `NUMERA_LOCAL` to choose listeners. `off` disables an IP listener and port zero selects an available port. Use `--tls-cert` and `--tls-key` for a PEM certificate chain and matching unencrypted private key. This enables TLS 1.2 and 1.3 on all IP listeners, with ALPN for HTTPS. `--tls-client-ca` requires a trusted client certificate on every TLS connection. The matching environment variables are `NUMERA_TLS_CERT`, `NUMERA_TLS_KEY` and `NUMERA_TLS_CLIENT_CA`. Restart to pick up renewed files.
+
+The token is optional on loopback and local IPC, compulsory on all other addresses. Generate a random secret with `numera-http token PATH`. Use `--token-file PATH`, `NUMERA_TOKEN_FILE` or a secret injected as `NUMERA_TOKEN`. File and environment secrets are mutually exclusive. Use 32–256 printable ASCII characters without spaces. `--require-token` prevents unauthenticated startup even on loopback. Once configured, every route including health requires one `Authorization: Bearer <token>` header. Keep the token out of URLs and logs.
+
+Use HTTPS for network access. The service warns on external plaintext HTTP and refuses external raw TCP without TLS. Apply address filtering and per-client quotas at the network edge. See the [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html#https).
+
+### Limits and access
+
+The instance defaults to 60 calls in a 60-second window, 8 simultaneous operations, 64 open connections and 60 seconds of idle time. Use `--rate-per-minute`, `--max-in-flight`, `--max-connections` and `--idle-seconds` to adjust them. The service catalog reports the active limits. The counters cover all listeners, including unsuccessful authentication, WebSocket upgrade and batch items. Rate exhaustion returns `429` and `Retry-After: 60`. The HTTP handler and TLS handshake each have a 5-second timeout. The cooperative core deadline remains 250 ms. Requests are limited to 32 KiB per HTTP body, gRPC input message, WebSocket message or stream line. Each conversion result is limited to 128 KiB. Batches allow up to 16 calls within the request limit.
+
+### Calls and streaming connections
+
+* [JSON-RPC 2.0](https://www.jsonrpc.org/specification) supports `convert` and `units` with `params` as a request object or one positional object. Use `health`, `catalog` and `schema` without arguments. A minimal conversion is `{"jsonrpc":"2.0","id":1,"method":"convert","params":{"locale":"ru-RU","kind":"expression","input":"1,20+2.30"}}`. A valid notification omits `id` and gets no response. HTTP returns `204` for notifications alone. Invalid parameters use `-32602`, other conversion failures use `-32000` and internal errors use `-32603`. Numera errors include details in `data`. The service also accepts nonempty arrays of calls.
+* JSON Lines on `/v1/batch` uses UTF-8 conversion requests, one per nonblank line. Each response line contains the corresponding outcome or error in input order. The CLI's `batch` command can process a larger file as a stream.
+* WebSocket and WSS use `/v1/ws`. Send one conversion or JSON-RPC message as UTF-8 text. Supply bearer authorization during upgrade. If present, `Origin` must match one of the exact HTTP(S) origins in `--ws-origins` or `NUMERA_WS_ORIGINS` (comma-separated, empty by default). A missing Origin is permitted for native clients. Binary messages close the connection with code `1003`.
+* [Protobuf service `numera.v1.Numera`](../api/numera.proto) shares the HTTP/2 port. Unary methods are `Convert`, `Units`, `Health`, `Catalog` and `Schema`. Send bearer credentials in `authorization` metadata. Use the `text` input for decimal spelling and precision. `ConvertReply` carries a typed outcome. Transport failures use gRPC status codes.
+* TCP and local IPC use UTF-8 JSON Lines with LF or CRLF. On protected listeners, first send `Authorization: Bearer <token>` followed by LF and wait for `{"status":"authenticated"}`. Then send one conversion or JSON-RPC message per line. Local endpoints use a new absolute Unix socket path (mode `0600`) or a Windows named pipe such as `\\.\pipe\Numera` with remote clients disabled.
+* Use `--no-grpc`, `--no-websocket`, `--no-json-rpc` or `--no-batch` to disable optional features. Disabling batches removes the HTTP JSON Lines endpoint and disallows JSON-RPC arrays while retaining single requests on streams.
+
+### Command-line conversion
 
 The CLI accepts `--context` with a JSON object and repeatable `--set key=value` flags. Interactive mode sends questions to stderr and reads answers from stdin. Each batch line uses the same contract, including after a size or format error. The exit code prioritizes failures over clarification requests.
 

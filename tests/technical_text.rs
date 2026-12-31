@@ -1,7 +1,8 @@
 use numera::*;
 
 fn run(q: &Request) -> Box<Output> {
-    let output = convert(q).unwrap_or_else(|e| panic!("{q:?}: {e:?}"));
+    let start = std::time::Instant::now();
+    let output = convert(q).unwrap_or_else(|e| panic!("{q:?} after {:?}: {e:?}", start.elapsed()));
     let Outcome::Complete(out) = output else {
         panic!("{q:?}: {output:?}")
     };

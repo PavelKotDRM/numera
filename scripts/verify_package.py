@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 import platform
 import queue
 import re
+import secrets
 import subprocess
 import tarfile
 import tempfile
@@ -67,26 +68,78 @@ def contents(path):
     for name in ("README.md", "LICENSE", "CHANGELOG.md", "Docs/api-v1.md",
                  "Docs/ci.md", "Docs/languages.md", "Docs/notation-v1.md", "Docs/examples.html",
                  "Docs/units.html", "Docs/units-ru.md", "Docs/dictionaries-ru.md", "Docs/phones-ru.md",
+                 "Docs/server-ru.md", "api/numera.proto",
                  "examples/queries.jsonl", "examples/dictionaries.json"):
         require(name in data, f"Missing {name}")
+    require(data["api/numera.proto"].splitlines() == (ROOT / "api/numera.proto").read_bytes().splitlines(),
+            "The packaged gRPC contract differs from the build source")
     return data
 
 
+def server_environment():
+    return {k: v for k, v in os.environ.items() if not k.upper().startswith("NUMERA_")}
+
+
+def server_connection(process):
+    log = queue.Queue()
+    threading.Thread(target=lambda: log.put(process.stderr.readline()), daemon=True).start()
+    banner = log.get(timeout=15).decode()
+    match = re.search(r"http://127\.0\.0\.1:(\d+)", banner)
+    require(match, f"Server failed to start: {banner}")
+    return HTTPConnection("127.0.0.1", int(match[1]), timeout=10)
+
+
+def smoke_console(binary):
+    token = secrets.token_hex(32)
+    env = dict(server_environment(), NUMERA_BIND="127.0.0.1:0", NUMERA_TOKEN=token)
+    with subprocess.Popen([binary, "console"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE) as process:
+        try:
+            for expected in [64, 11]:
+                if expected == 11:
+                    process.stdin.write(b"status\nset max_connections 11\ncheck\nrestart\n")
+                    process.stdin.flush()
+                client = server_connection(process)
+                try:
+                    client.request("GET", "/v1/catalog", headers={"Authorization": f"Bearer {token}"})
+                    result = client.getresponse()
+                    require(result.status == 200 and json.load(result)["limits"]["max_connections"] == expected,
+                            "Console settings and running server disagree")
+                finally:
+                    client.close()
+            out, err = process.communicate(b"status\nstop\nquit\n", timeout=15)
+            require(process.returncode == 0 and out.count(b'"uptime_seconds"') == 2, "Console lifecycle failed")
+            require(token.encode() not in out + err, "Console disclosed the session token")
+        finally:
+            if process.poll() is None:
+                process.kill()
+
+
 def smoke_server(binary, payload, expected, route="/v1/convert"):
-    env = dict(os.environ, NUMERA_BIND="127.0.0.1:0")
-    env.pop("NUMERA_TOKEN", None)
+    token = secrets.token_hex(32)
+    env = dict(server_environment(), NUMERA_BIND="127.0.0.1:0", NUMERA_TOKEN=token)
     process = subprocess.Popen([binary], env=env, stderr=subprocess.PIPE)
     try:
-        log = queue.Queue()
-        threading.Thread(target=lambda: log.put(process.stderr.readline()), daemon=True).start()
-        banner = log.get(timeout=15).decode()
-        match = re.search(r"http://127\.0\.0\.1:(\d+)", banner)
-        require(match, f"Server failed to start: {banner}")
-        client = HTTPConnection("127.0.0.1", int(match[1]), timeout=10)
+        client = server_connection(process)
         try:
-            client.request("POST", route, payload, {"Content-Type": "application/json"})
-            result = client.getresponse()
-            require(result.status == 200 and json.load(result) == expected, "HTTP and CLI disagree")
+            client.request("GET", "/health")
+            unauthorized = client.getresponse()
+            unauthorized.read()
+            require(unauthorized.status == 401, "Server accepted a request without a token")
+
+            def post(path, body, mime="application/json"):
+                client.request("POST", path, body, {"Content-Type": mime, "Authorization": f"Bearer {token}"})
+                result = client.getresponse()
+                require(result.status == 200, f"Unexpected status on {path}: {result.status}")
+                return result.read()
+
+            require(json.loads(post(route, payload)) == expected, "HTTP and CLI disagree")
+            rpc = dict(jsonrpc="2.0", method=route.split("/")[-1], params=json.loads(payload), id=17)
+            reply = json.loads(post("/v1/rpc", json.dumps(rpc).encode()))
+            require(reply == dict(jsonrpc="2.0", id=17, result=expected), "JSON-RPC and CLI disagree")
+            if route == "/v1/convert":
+                lines = post("/v1/batch", (payload + b"\n") * 2, "application/x-ndjson").splitlines()
+                require([json.loads(line) for line in lines] == [expected] * 2, "JSON Lines and CLI disagree")
         finally:
             client.close()
     finally:
@@ -105,11 +158,19 @@ def smoke(data, atspi=False):
             path.write_bytes(data[path.name])
             path.chmod(0o755)
         cli = folder / ("numera" + suffix)
+        server = folder / ("numera-http" + suffix)
 
         def run(*args, stdin=b""):
             return subprocess.check_output([cli, *args], input=stdin, cwd=folder, timeout=30)
 
         require(run("--version").decode().strip() == f"numera {VERSION}", "Unexpected CLI version")
+        smoke_console(server)
+        for args in (["--version"], ["check", "--bind", "127.0.0.1:0"], ["show"]):
+            output = subprocess.check_output([server, *args], env=server_environment(), cwd=folder, timeout=30)
+            if args[0] == "--version":
+                require(output.decode().strip() == f"numera-http {VERSION}", "Unexpected server version")
+            elif args[0] == "show":
+                require(json.loads(output)["bind"] == "127.0.0.1:8787", "Unexpected server defaults")
         schema = json.loads(run("schema"))
         for key in ("request", "response"):
             require(schema[key] == json.loads(data[f"api/{key}.schema.json"]), f"Stale {key} schema")
@@ -138,9 +199,8 @@ def smoke(data, atspi=False):
         require('<csymbol cd="arith1">power</csymbol>' in xml, "Missing Strict Content power")
         require(json.loads(run("render", xml, "-k", "expression", "--syntax", "content_mathml",
                                "-f", "evaluate"))["value"] == "49", "Semantic round-trip failed")
-        smoke_server(folder / ("numera-http" + suffix), macro, answer)
-        smoke_server(folder / ("numera-http" + suffix), payload, response)
-        server = folder / ("numera-http" + suffix)
+        smoke_server(server, macro, answer)
+        smoke_server(server, payload, response)
         formula = dict(input="x--1/2", kind="expression", locale="ru-RU")
         payload = json.dumps(formula).encode()
         reading = json.loads(run("request", stdin=payload))
@@ -150,6 +210,14 @@ def smoke(data, atspi=False):
         formula.update(input=reading["text"], direction="parse")
         recovered = json.loads(run("request", stdin=json.dumps(formula).encode()))
         require(reading["ast"] == recovered["ast"], "Formula reading changed the expression")
+        mixed = dict(input="x=1,20+2.30", kind="expression", locale="ru-RU", mode="source")
+        reading = json.loads(run("request", stdin=json.dumps(mixed).encode()))
+        require("1,20" in reading["value"] and "2.30" in reading["value"], "Decimal punctuation lost")
+        mixed.update(input=reading["text"], direction="parse")
+        payload = json.dumps(mixed).encode()
+        recovered = json.loads(run("request", stdin=payload))
+        require(reading["ast"] == recovered["ast"], "Decimal reading changed the expression")
+        smoke_server(server, payload, recovered)
         for locale, reading in (("ru-RU", "ВП четырнадцать двенадцать М два"),
                                 ("en-US", "ВП fourteen twelve М two"), ("zh-CN", "ВП 十四 十二 М 二")):
             text = json.dumps(dict(input="ВП14-12М2", locale=locale, kind="marking")).encode()
@@ -211,6 +279,10 @@ def verify(path, native, atspi=False):
     source = path.name.endswith("-source.zip")
     if source:
         for name in ("Cargo.toml", "Cargo.lock", "build.rs", "src/lib.rs", "tests/fixtures/notation.tsv",
+                     "src/bin/common/mod.rs", "src/bin/http.rs", "src/gui/server.rs", "src/http/server.rs",
+                     "src/http/grpc.rs", "src/http/channels.rs", "src/http/calls.rs", "src/http/local.rs",
+                     "src/http/config.rs", "tests/server.rs", "tests/server_cli.rs", "scripts/test_ci_build.py",
+                     "tests/fixtures/formula_decimal_commas.tsv",
                      "tests/fixtures/spoken_eval.tsv", "src/expression/eval/presentation.rs",
                      "tests/fixtures/content.tsv", "tests/content_mathml.rs", "tests/macros.rs",
                      "tests/strict_export.rs", "src/expression/mathml/content/write/strict.rs",

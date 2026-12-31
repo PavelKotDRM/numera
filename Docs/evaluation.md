@@ -1,4 +1,4 @@
-# Computing with formulas · rules 1.7.0
+# Computing with formulas · rules 1.8.0
 
 Select `kind=expression` and `form=evaluate`. The desktop, Rust library, CLI and HTTP service use the same offline evaluator. A request can start with LaTeX, Unicode, Presentation or Content MathML or a [controlled reading](math-v1.md) in Russian, US English or Simplified Chinese. Use `direction=parse` for spoken input. The [example file](../examples/queries.jsonl) is ready for `numera batch`.
 

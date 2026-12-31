@@ -21,6 +21,22 @@ pub(crate) fn point(l: Locale, sep: Option<char>) -> &'static str {
     }
 }
 
+/// Read the integer as a number and each fractional digit separately.
+/// This preserves the separator and every trailing zero.
+pub(crate) fn dictated(l: Locale, n: &Number) -> Res<String> {
+    let whole = words::plain(l, &n.whole)?;
+    with_digits(l, n, &whole)
+}
+
+fn with_digits(l: Locale, n: &Number, whole: &str) -> Res<String> {
+    Ok(l.join(&[
+        words::sign(l, n.sign),
+        whole,
+        point(l, n.sep),
+        &words::digits(l, &n.fraction, false)?,
+    ]))
+}
+
 fn ending(n: &str) -> bool {
     n.ends_with('1') && !n.ends_with("11")
 }
@@ -69,25 +85,32 @@ pub(crate) fn speak(l: Locale, n: &Number, by_digit: bool, g: Gram) -> Res<Strin
         let name = format!("{}{e}", POWERS[n.fraction.len() - 1]);
         Ok(l.join(&[sign, &whole, w, &f, &name]))
     } else {
-        Ok(l.join(&[
-            sign,
-            &whole,
-            point(l, n.sep),
-            &words::digits(l, &n.fraction, false)?,
-        ]))
+        with_digits(l, n, &whole)
     }
 }
 
 pub(crate) fn read(l: Locale, text: &str, mode: Mode, by_digit: bool) -> Res<Number> {
-    read_case(l, text, mode, by_digit, Case::Nom)
+    read_case(l, text, mode, by_digit, Case::Nom, '.')
 }
 
-pub(crate) fn read_case(
+/// In Russian formula dictation a named fraction represents a decimal
+/// comma. An explicitly spoken point or comma always takes precedence.
+pub(crate) fn read_formula(l: Locale, text: &str, mode: Mode, case: Case) -> Res<Number> {
+    let sep = if mode == Mode::Source && l == Locale::Ru {
+        ','
+    } else {
+        '.'
+    };
+    read_case(l, text, mode, false, case, sep)
+}
+
+fn read_case(
     l: Locale,
     text: &str,
     mode: Mode,
     by_digit: bool,
     case: Case,
+    fraction_sep: char,
 ) -> Res<Number> {
     let (sign, s) = words::split_sign(l, text);
     let gram = Gram {
@@ -124,7 +147,7 @@ pub(crate) fn read_case(
                     return Err(Fault::format(crate::tr().decimal_precision()));
                 }
                 let mut n = Number::parse(
-                    &format!("{sign}{whole}.{f:0>places$}"),
+                    &format!("{sign}{whole}{fraction_sep}{f:0>places$}"),
                     l,
                     Mode::Source,
                     false,
@@ -182,16 +205,7 @@ pub(crate) fn convert(job: &Job, source: &str) -> Res<Answer> {
     }
     let mut a = Answer::new(n.canonical(), speak(l, &n, digits, Gram::default())?);
     if l == Locale::Ru && !n.fraction.is_empty() && !digits && n.fraction.len() <= 9 {
-        let head = words::plain(l, &n.whole)?;
-        a.alt(
-            crate::tr().decimal_alternative(),
-            l.join(&[
-                words::sign(l, n.sign),
-                &head,
-                point(l, n.sep),
-                &words::digits(l, &n.fraction, false)?,
-            ]),
-        );
+        a.alt(crate::tr().decimal_alternative(), dictated(l, &n)?);
     }
     Ok(a)
 }

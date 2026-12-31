@@ -91,12 +91,11 @@ impl<'a> Speaker<'a> {
                 _ => {}
             }
         }
-        // The last word of ± may itself be the following sign.
+        // Distinguish two successive unary signs from the compound ± and ∓.
+        // Identical signs are counted together by mark().
         if let Some((prev, _, _)) = self.pending
-            && matches!(
-                (prev, key),
-                ("+", "±") | ("-", "∓") | ("±", "-" | "∓") | ("∓", "+" | "±")
-            )
+            && matches!(prev, "+" | "-" | "±" | "∓")
+            && prev != key
         {
             self.pause();
             self.word(term(l, "then")?);
@@ -144,6 +143,20 @@ impl<'a> Speaker<'a> {
         let s = identifier::say(self.job.lang, name, literal)?;
         self.flush();
         self.write(&s, literal);
+        Ok(())
+    }
+
+    fn degrees(&mut self, n: &Number, dative: bool) -> Res<()> {
+        let l = self.job.lang;
+        if russian::dictated(self.job, n) {
+            if dative {
+                self.word(russian::ANGLE_DAT);
+            }
+            self.word(&decimal::dictated(l, n)?);
+            self.word("градуса");
+        } else {
+            self.word(&angle::degrees(l, n, dative)?);
+        }
         Ok(())
     }
 
@@ -216,11 +229,17 @@ impl<'a> Speaker<'a> {
             } => ("interval", Some((items, "end_interval"))),
             _ => return Ok(false),
         };
-        let Some(label) = russian::domain(key, case) else {
+        let Some(mut label) = russian::domain(key, case) else {
             return Ok(false);
         };
         if binding {
             self.word("из");
+        }
+        if let Some((items, "end_interval")) = contents {
+            if self.interval(items, Some(&label))? {
+                return Ok(true);
+            }
+            label = russian::domain("interval_bounds", case).unwrap_or(label);
         }
         self.word(&label);
         if let Some((items, end)) = contents {
@@ -272,12 +291,17 @@ impl<'a> Speaker<'a> {
             };
             self.word(&angle::relation(l, op, c, false));
             if let Some(n) = degree_literal(job, right)? {
-                self.word(&angle::degrees(l, &n, true)?);
+                self.degrees(&n, true)?;
             } else if c != ' '
                 && let Some(value) = russian::operand(job, op, right)?
             {
                 self.word(&value);
             } else {
+                if c != ' '
+                    && matches!(right, Expr::Binary { op, .. } if matches!(op.as_str(), "+" | "-" | "*" | "/"))
+                {
+                    self.word("выражению");
+                }
                 self.visit(right)?;
             }
             return Ok(());
@@ -346,8 +370,11 @@ impl<'a> Speaker<'a> {
             && let Some(n) = degree_literal(self.job, expr)?
         {
             let l = self.job.lang;
+            if l == Locale::Zh {
+                self.pause();
+            }
             self.word(term(l, "angle_arg")?);
-            self.word(&angle::degrees(l, &n, false)?);
+            self.degrees(&n, false)?;
             return Ok(());
         }
         if self.job.lang == Locale::Ru
@@ -361,6 +388,17 @@ impl<'a> Speaker<'a> {
     }
 
     fn prefix(&mut self, key: &str, label: &str, mut arg: &Expr) -> Res<()> {
+        if key == "vec"
+            && let Expr::Collection {
+                kind: CollectionKind::Vector,
+                items,
+            } = arg
+        {
+            self.word(term(self.job.lang, "arrow_vector")?);
+            self.sequence(items)?;
+            self.mark("end_vector", term(self.job.lang, "end_vector")?);
+            return Ok(());
+        }
         let mut count = 1;
         while let Some(inner) = repetitions::inner(key, arg) {
             count += 1;
@@ -368,6 +406,9 @@ impl<'a> Speaker<'a> {
         }
         if count == 1 {
             self.word(label);
+            if self.job.lang == Locale::En && lex::function(key) {
+                self.word(term(Locale::En, "integrand")?);
+            }
         } else {
             self.word(&repetitions::phrase(self.job.lang, key, count));
         }
@@ -395,36 +436,90 @@ impl<'a> Speaker<'a> {
         }
     }
 
-    // A single atomic argument has an unambiguous end, so f′(2) can
-    // be read as «эф штрих от двух». Keep groups and lists explicit.
+    // Short forms stay reversible because the inverse consumes exactly one
+    // signed atom. Groups, sums and argument lists keep their delimiters.
+    fn simple_operand(&mut self, key: &str, value: &Expr) -> Res<()> {
+        if self.job.lang == Locale::Ru
+            && let Some(s) = russian::operand(self.job, key, value)?
+        {
+            self.word(&s);
+            Ok(())
+        } else {
+            self.visit(value)
+        }
+    }
+
     fn simple_application(&mut self, function: &Expr, args: &[Expr]) -> Res<bool> {
         let [arg] = args else { return Ok(false) };
-        let atom = |e: &Expr| {
-            matches!(e, Expr::Number { .. })
-                || matches!(e, Expr::Identifier { name } if !named_constant(name))
-        };
-        if self.job.lang != Locale::Ru || !atom(arg) {
+        let l = self.job.lang;
+        if !simple_value(arg) || l.pack().math.terms.is_empty() {
             return Ok(false);
         }
-        match function {
+        let log = match function {
             Expr::Subscript { base, index }
                 if matches!(base.as_ref(), Expr::Identifier { name } if name == "log")
-                    && atom(index) =>
+                    && simple_value(index) =>
             {
-                self.word("логарифм по основанию");
+                self.word(term(l, "base_log")?);
                 self.visit(index)?;
+                true
             }
-            Expr::Identifier { name } if named_term(Locale::Ru, name).is_none() => {
-                self.visit(function)?
+            Expr::Identifier { name } if named_term(l, name).is_none() => {
+                self.visit(function)?;
+                false
             }
             Expr::Postfix { op, .. } if matches!(op.as_str(), "′" | "″" | "‴" | "⁗") => {
-                self.visit(function)?
+                self.visit(function)?;
+                false
             }
             _ => return Ok(false),
+        };
+        match (l, log) {
+            (Locale::En, true) => self.word(term(l, "integrand")?),
+            (Locale::Zh, true) => {
+                self.word(ZH_LOG_MIDDLE);
+                self.pause();
+            }
+            _ => self.word(term(l, "argument")?),
         }
-        self.word("от");
-        self.operand("argument", arg)?;
+        self.simple_operand("argument", arg)?;
+        if l == Locale::Zh {
+            self.word(if log { ZH_LOG_END } else { ZH_ARGUMENT_END });
+        }
         Ok(true)
+    }
+
+    fn interval(&mut self, items: &[Expr], declined: Option<&str>) -> Res<bool> {
+        let [start, end] = items else {
+            return Ok(false);
+        };
+        if !simple_value(start) || !simple_value(end) {
+            return Ok(false);
+        }
+        let l = self.job.lang;
+        if let Some(label) = declined {
+            self.word(label);
+            self.word("от");
+        } else {
+            self.word(term(l, "interval_from")?);
+        }
+        self.simple_operand("interval_from", start)?;
+        self.word(term(l, "interval_to")?);
+        self.simple_operand("interval_to", end)?;
+        if l == Locale::Zh {
+            self.word(ZH_INTERVAL_END);
+        }
+        Ok(true)
+    }
+
+    fn integral_bound(&mut self, key: &str, value: &Expr) -> Res<()> {
+        self.word(term(Locale::Ru, key)?);
+        if matches!(value, Expr::Number { literal } if literal == "1") {
+            self.word("единицы");
+            Ok(())
+        } else {
+            self.simple_operand(key, value)
+        }
     }
 
     // Keep distinct runs in order. A derivative with one run already
@@ -435,7 +530,9 @@ impl<'a> Speaker<'a> {
             if i > 0 {
                 self.pause();
             }
-            if run.len() == 1 || derivative && run.len() == variables.len() {
+            if !derivative && l == Locale::Zh && run.len() == 1 {
+                self.word(ZH_INTEGRATION_VARIABLE);
+            } else if run.len() == 1 || derivative && run.len() == variables.len() {
                 self.word(term(l, "wrt")?);
             } else {
                 self.word(&repetitions::phrase(l, "wrt", run.len()));
@@ -447,23 +544,17 @@ impl<'a> Speaker<'a> {
 
     fn derivative(&mut self, partial: bool, variables: &[String], arg: Option<&Expr>) -> Res<()> {
         let l = self.job.lang;
-        self.word(term(l, if partial { "partial" } else { "derivative" })?);
-        if variables.len() > 1 {
-            if l == Locale::Ru {
-                let gram = Gram {
-                    case: words::Case::Gen,
-                    ..Gram::default()
-                };
-                self.word(&words::ordinal(l, variables.len() as u128, gram)?);
-                self.word(term(l, "order")?);
-            } else {
-                self.word(term(l, "order")?);
-                self.word(&words::small(l, variables.len() as u32));
-            }
-        }
+        let key = if partial { "partial" } else { "derivative" };
+        self.word(&derivative_heading(l, key, variables.len())?);
         if let Some(b) = arg {
-            self.word(term(l, "of")?);
+            if l == Locale::Zh {
+                self.pause();
+            }
+            self.word(term(l, if l == Locale::En { "integrand" } else { "of" })?);
             self.visit(b)?;
+        }
+        if l == Locale::Zh {
+            self.pause();
         }
         self.variables(variables, true)?;
         self.pause();
@@ -482,12 +573,14 @@ impl<'a> Speaker<'a> {
                 self.flush();
                 self.write(&literal::quote(text), true);
             }
-            Expr::Number { literal } => self.word(&decimal::speak(
-                l,
-                &Number::parse(literal, l, job.mode, false)?,
-                false,
-                Gram::default(),
-            )?),
+            Expr::Number { literal } => {
+                let n = Number::parse(literal, l, job.mode, false)?;
+                if russian::dictated(job, &n) {
+                    self.word(&decimal::dictated(l, &n)?);
+                } else {
+                    self.word(&decimal::speak(l, &n, false, Gram::default())?);
+                }
+            }
             Expr::Identifier { name }
                 if named_constant(name)
                     && let Some(s) = named_term(l, name) =>
@@ -591,7 +684,7 @@ impl<'a> Speaker<'a> {
                 if op == "°"
                     && let Some(n) = degree_literal(job, expr)? =>
             {
-                self.word(&angle::degrees(l, &n, false)?);
+                self.degrees(&n, false)?;
             }
             Expr::Postfix { arg, op } => {
                 let mut inner = arg.as_ref();
@@ -666,11 +759,23 @@ impl<'a> Speaker<'a> {
                 differentials,
             } => {
                 self.word(word(op)?);
+                let short_bounds = if l == Locale::Ru
+                    && symbols::integral(op)
+                    && let (Some(a), Some(b)) = (lower, upper)
+                    && simple_value(a)
+                    && simple_value(b)
+                {
+                    self.integral_bound("argument", a)?;
+                    self.integral_bound("interval_to", b)?;
+                    true
+                } else {
+                    false
+                };
                 for (key, part) in [
                     (if op == "lim" { "at" } else { "lower" }, lower),
                     ("upper", upper),
                     (
-                        if symbols::integral(op) {
+                        if symbols::integral(op) || l == Locale::En {
                             "integrand"
                         } else {
                             "body"
@@ -678,13 +783,19 @@ impl<'a> Speaker<'a> {
                         body,
                     ),
                 ] {
+                    if short_bounds && matches!(key, "lower" | "upper") {
+                        continue;
+                    }
                     if let Some(part) = part {
-                        if l == Locale::Ru {
+                        if matches!(l, Locale::Ru | Locale::Zh) {
                             self.pause();
                         }
                         self.word(word(key)?);
                         self.visit(part)?;
                     }
+                }
+                if l == Locale::Zh && !differentials.is_empty() {
+                    self.pause();
                 }
                 self.variables(differentials, false)?;
                 if lower.is_some() || upper.is_some() || body.is_some() || !differentials.is_empty()
@@ -730,13 +841,21 @@ impl<'a> Speaker<'a> {
                 self.mark("end_q", word("end_q")?);
             }
             Expr::Collection { kind, items } => {
+                if *kind == CollectionKind::Interval && self.interval(items, None)? {
+                    return Ok(());
+                }
                 let (start, end) = match kind {
                     CollectionKind::Set => ("set", "end_set"),
                     CollectionKind::Vector => ("vector", "end_vector"),
                     CollectionKind::Tuple => ("tuple", "end_tuple"),
                     CollectionKind::Interval => ("interval", "end_interval"),
                 };
-                self.mark(start, word(start)?);
+                let label = if start == "interval" {
+                    "interval_bounds"
+                } else {
+                    start
+                };
+                self.mark(start, word(label)?);
                 self.sequence(items)?;
                 self.mark(end, word(end)?);
             }
@@ -746,7 +865,8 @@ impl<'a> Speaker<'a> {
                 for (i, row) in rows.iter().enumerate() {
                     self.pause();
                     if !system {
-                        self.word(word("row")?);
+                        self.word(&row_heading(l, i + 1)?);
+                        self.pause();
                     } else if i > 0 {
                         self.word(word("next_equation")?);
                     }

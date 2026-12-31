@@ -52,6 +52,15 @@ foreach ($formula in $display) {
     Test-NumeraMathmlDocument $formula.Value 'Gallery'
 }
 $cases = @(
+    $commas = Join-Path $root 'tests/fixtures/formula_decimal_commas.tsv'
+    $examples = @(Import-Csv -Encoding utf8 -Delimiter ([char]9) -LiteralPath $commas)
+    if ($examples.Count -ne 83) { throw 'Incomplete decimal separator fixture' }
+    foreach ($row in $examples) {
+        @{ input = $row.formula; kind = 'expression'; locale = 'ru-RU'; mode = 'source' }
+    }
+    foreach ($src in 'x=1,20+2.30', '3!‼', 'x→∞⁺', 'x^{x_1}', 'floor(x,y)', 'frac(1;frac(2;x²))') {
+        @{ input = $src; kind = 'expression'; locale = 'ru-RU'; mode = 'source' }
+    }
     $content = Join-Path $root 'tests/fixtures/content.tsv'
     foreach ($row in (Import-Csv -Encoding utf8 -Delimiter ([char]9) -LiteralPath $content -Header 'name','expr','want')) {
         if ($row.name.StartsWith('#')) { continue }
@@ -75,8 +84,8 @@ try {
     [Console]::OutputEncoding = $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($profile in 'standard', 'strict') {
         $requests = foreach ($case in $cases) {
-            $case.locale = 'en-US'
-            $case.mode = 'value'
+            $case.locale ??= 'en-US'
+            $case.mode ??= 'value'
             if ($null -eq $case.context) { $case.context = @{} }
             $case.context.content_profile = $profile
             $case | ConvertTo-Json -Compress

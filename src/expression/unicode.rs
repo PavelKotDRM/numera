@@ -74,7 +74,11 @@ pub(super) fn op(s: &str) -> &str {
 }
 
 fn joined(items: &[Expr], sep: &str) -> String {
-    items.iter().map(render).collect::<Vec<_>>().join(sep)
+    items
+        .iter()
+        .map(|e| render_in(e, true))
+        .collect::<Vec<_>>()
+        .join(sep)
 }
 
 pub(super) fn superscript(n: &str) -> Option<String> {
@@ -84,7 +88,7 @@ pub(super) fn superscript(n: &str) -> Option<String> {
 }
 
 fn script(e: &Expr, sup: bool) -> String {
-    let s = render(e);
+    let s = render_in(e, !sup);
     if sup {
         if (matches!(e, Expr::Number { .. })
             || matches!(e,Expr::Unary{op,arg} if matches!(op.as_str(),"+"|"-") && matches!(**arg,Expr::Number{..})))
@@ -127,8 +131,32 @@ fn identifier(name: &str) -> String {
 }
 
 pub(super) fn render(e: &Expr) -> String {
+    render_in(e, false)
+}
+
+// A chain of (a)⁄(b) forms adds a synthetic group at each level. Use the
+// linear fraction constructor for nested fractions so the reader spends
+// one level per real fraction, just as it does for LaTeX and MathML.
+fn nested_fraction(e: &Expr) -> String {
+    if let Expr::Fraction {
+        numerator,
+        denominator,
+    } = e
+    {
+        format!(
+            "frac({};{})",
+            nested_fraction(numerator),
+            nested_fraction(denominator)
+        )
+    } else {
+        render(e)
+    }
+}
+
+fn render_in(e: &Expr, list: bool) -> String {
     use Expr::*;
     match e {
+        Number { literal } if list && literal.contains(',') => literal.replace(',', "{,}"),
         Number { literal } => literal.clone(),
         Identifier { name } => identifier(name),
         Symbol { symbol } => match symbol.as_str() {
@@ -139,16 +167,22 @@ pub(super) fn render(e: &Expr) -> String {
         Text { text } => literal::quote(text),
         Group { arg } => format!("({})", render(arg)),
         Unary { op: s, arg } => match s.as_str() {
-            "+" | "-" | "±" | "∓" => format!("{}{}", op(s), render(arg)),
+            "+" | "-" | "±" | "∓" => format!("{}{}", op(s), render_in(arg, list)),
             "vec" if matches!(**arg, Identifier { .. }) => format!("{}⃗", render(arg)),
             _ => format!("{s}{{{}}}", render(arg)),
         },
         Binary { op: s, left, right } if s == "^" => {
-            format!("{}{}", render(left), script(right, true))
+            format!("{}{}", render_in(left, list), script(right, true))
         }
         Binary { op: s, left, right } => {
             let sign = op(super::product_sign(s, left, right));
-            super::infix_text(&render(left), sign, &render(right))
+            super::infix_text(&render_in(left, list), sign, &render_in(right, list))
+        }
+        Fraction {
+            numerator,
+            denominator,
+        } if matches!(**numerator, Fraction { .. }) || matches!(**denominator, Fraction { .. }) => {
+            nested_fraction(e)
         }
         Fraction {
             numerator,
@@ -174,9 +208,21 @@ pub(super) fn render(e: &Expr) -> String {
             format!("⌈{}⌉", render(&args[0]))
         }
         Apply { function, args } => format!("{}({})", render(function), joined(args, "; ")),
-        Postfix { op, arg } => format!("{}{op}", render(arg)),
-        Subscript { base, index } => format!("{}{}", render(base), script(index, false)),
-        Binomial { n, k } => format!("binom({}; {})", render(n), render(k)),
+        Postfix { op, arg } => {
+            // x!‼ and x‼! have different values. Three ASCII marks would
+            // always be read double factorial first.
+            let mark = if op == "!!" && matches!(&**arg, Postfix { op, .. } if op == "!") {
+                "‼"
+            } else {
+                op
+            };
+            format!("{}{mark}", render_in(arg, list))
+        }
+        Subscript { base, index } if matches!(**base, Subscript { .. }) => {
+            format!("{}_{{{}}}", render_in(base, list), render_in(index, true))
+        }
+        Subscript { base, index } => format!("{}{}", render_in(base, list), script(index, false)),
+        Binomial { n, k } => format!("binom({}; {})", render_in(n, true), render_in(k, true)),
         Derivative {
             partial,
             variables,

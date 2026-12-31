@@ -43,6 +43,9 @@ pub const HTTP_TIME: Duration = Duration::from_secs(5);
 pub const RATE: usize = 60;
 pub const RATE_WINDOW: Duration = Duration::from_secs(60);
 pub const IN_FLIGHT: usize = 8;
+pub const CONNECTIONS: usize = 64;
+pub const IDLE_SECONDS: u64 = 60;
+pub const BATCH_CALLS: usize = 16;
 pub const EXPONENT: u32 = 32;
 pub const COMPONENT_BITS: u64 = 4096;
 pub const EVALUATION_STEPS: usize = 100_000;
@@ -82,6 +85,9 @@ pub(crate) fn catalog() -> serde_json::Value {
     limits["dictionary_entries"] = DICTIONARY_ENTRIES.into();
     limits["dictionary_bytes"] = DICTIONARY_BYTES.into();
     limits["reading_bytes"] = READING_BYTES.into();
+    limits["max_connections"] = CONNECTIONS.into();
+    limits["idle_seconds"] = IDLE_SECONDS.into();
+    limits["batch_calls"] = BATCH_CALLS.into();
     limits
 }
 

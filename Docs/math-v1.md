@@ -1,4 +1,4 @@
-# Formulas and identifiers · rules 1.7.0
+# Formulas and identifiers · rules 1.8.0
 
 LaTeX, Unicode, Presentation MathML, Content MathML and controlled readings in three languages share a typed expression tree. This dictionary covers the mathematical notation accepted by Numera. [Notation](notation-v1.md) explains interchange and [Evaluation](evaluation.md) describes the supported calculations and their domains. The [macro expander](notation-v1.md#user-defined-latex-commands) handles declarations locally. File access and external commands are disabled. The [example gallery](examples.html) uses the same formula trees as the desktop app.
 
@@ -38,7 +38,9 @@ From lowest to highest, the grammar binds implications, logical disjunction and 
 
 Select `form=words` to get the written reading of a tree. The reader marks the end of compound operations. The inverse parser uses these phrases to recover the scope of fractions, roots, scripts, derivatives, limits, integrals, quantifiers, vectors and table rows. Chinese uses adjoining phrases without spaces. Use `direction=parse` with `syntax=latex`, `mathml`, `content_mathml` or `unicode` to recover notation. Use `form=evaluate` to calculate directly from the reading. The supported grammar is the controlled reading from this engine. Free dictation may require rewording.
 
-Formula readings and `evaluation.words` use sentence case in Russian and English. Pauses and the final full stop are optional on input. Chinese uses `，` and `。`. The parser also accepts the earlier unpunctuated readings. Quoted data and literal identifiers retain their case. The original source distinguishes decimal separators even when two spellings have the same reading.
+Formula readings and `evaluation.words` use sentence case in Russian and English. Pauses and the final full stop are optional on input. Chinese uses `，` and `。`. The parser also accepts the earlier unpunctuated readings. Quoted data and literal identifiers retain their case.
+
+In `mode=source`, a Russian formula may mix decimal points and commas. “Одна целая двадцать сотых” recovers `1,20`, while “один точка два ноль” recovers `1.20`. Earlier readings with unnamed separators cannot distinguish the two spellings. A named fractional scale now implies a comma for Russian formulas. Explicit separator words take precedence. Value mode continues to normalize numbers.
 
 The reader counts adjacent identical delimiters. For example, `((x+y))` starts with “Open two parentheses”. A parenthesized argument keeps its own pair. The reader distinguishes subtraction from a following negative sign, and `x+x+x` retains both additions. In a derivative the order supplies the multiplicity of a single variable. A mixed derivative describes consecutive runs in order, so “twice with respect to ex, with respect to why” means `x, x, y`. See the [round-trip tests](../tests/formula_reading.rs).
 
@@ -46,9 +48,11 @@ The following readings recover `∫₀¹ x² dx`. They also evaluate to `1/3` in
 
 | Language | Reading |
 | --- | --- |
-| ru-RU | Интеграл, нижний предел ноль, верхний предел один, подынтегральная функция икс в квадрате по икс, конец интеграла. |
+| ru-RU | Интеграл от нуля до единицы, подынтегральная функция икс в квадрате по икс, конец интеграла. |
 | en-US | Integral from zero to one of ex squared with respect to ex, end integral. |
-| zh-CN | 积分下限零上限一被积函数艾克斯的平方对艾克斯，积分结束。 |
+| zh-CN | 积分，下限为零，上限为一，被积函数为艾克斯的平方，积分变量为艾克斯，积分结束。 |
+
+Simple function arguments, logarithms, closed intervals and derivative orders follow the word order of the selected language. For example, `log₂(8)` reads as “Log base two of eight.” or “以二为底，八的对数。”. Compound arguments retain explicit boundaries. Ordinal row headings identify the rows of a matrix. Older unnumbered row headings remain valid input.
 
 Additional vocabulary includes `cot sec csc exp sinh cosh tanh arcsin arccos arctan det tr norm`, set inclusion, empty sets, set difference, number domains, logical operators and arrows. See the [complete term tables](../src/languages/math.rs) and [command aliases](../src/expression/symbols.rs).
 

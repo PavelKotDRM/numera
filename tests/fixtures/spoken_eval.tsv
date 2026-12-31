@@ -1,4 +1,5 @@
 value	ru-RU	en-US	zh-CN	sources
+1/3	Интеграл от нуля до единицы, подынтегральная функция икс в квадрате по икс, конец интеграла.	Integral from zero to one of ex squared with respect to ex, end integral.	积分，下限为零，上限为一，被积函数为艾克斯的平方，积分变量为艾克斯，积分结束。	M1 M2
 1/3	Интеграл, нижний предел ноль, верхний предел один, подынтегральная функция икс в квадрате по икс, конец интеграла.	Integral from zero to one of ex squared with respect to ex, end integral.	积分下限零上限一被积函数艾克斯的平方对艾克斯，积分结束。	M1 M2
 1/3	интеграл нижний предел ноль верхний предел один подынтегральная функция икс в степени два по икс конец интеграла	integral from zero to one of ex to the power of two with respect to ex end integral	积分下限零上限一被积函数艾克斯的二次方对艾克斯积分结束	M1 M2
 3*x^2	производная от функции икс в степени три по икс конец производной	derivative of function ex to the power of three with respect to ex end derivative	导数函数为艾克斯的三次方对艾克斯求导结束	M1 M2

@@ -27,7 +27,11 @@ def main():
     env = os.environ.copy()
     if windows:
         env["CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS"] = "-Ctarget-feature=+crt-static"
-    run("cargo", "test", *flags, env=env)
+    # Conversion has a 250 ms wall-clock budget. On shared macOS runners
+    # a parallel test can be descheduled for most of that interval. Keep
+    # the production deadline and run every test once, without retries.
+    harness = ["--", "--test-threads=1"] if HOST.endswith("-apple-darwin") else []
+    run("cargo", "test", *flags, *harness, env=env)
     run("cargo", "build", "--bins", *flags, env=env)
     root = Path("target") / HOST if windows else Path("target")
     program = root / "release" / ("numera.exe" if windows else "numera")

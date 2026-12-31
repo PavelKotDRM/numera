@@ -6,11 +6,27 @@ use words::Case;
 pub(super) const VECTOR_GEN: &str = "вектора с координатами";
 pub(super) const DOT: &str = "скалярно умножить на";
 pub(super) const CROSS: &str = "векторно умножить на";
+pub(super) const ANGLE_DAT: &str = "углу в";
+
+// Named fractions are the ordinary Russian reading for the decimal
+// comma. Spell out a point in source mode, even in a mixed formula.
+pub(super) fn dictated(job: &Job, n: &Number) -> bool {
+    job.lang == Locale::Ru && job.mode == Mode::Source && n.sep == Some('.')
+}
+
+pub(super) fn number_intro(case: Case) -> &'static str {
+    match case {
+        Case::Gen => "числа",
+        Case::Dat => "числу",
+        _ => "",
+    }
+}
 
 pub(super) fn case(op: &str) -> Option<Case> {
     match op {
         "→" | "<=" | ">=" | "=" | "!=" | "≈" => Some(Case::Dat),
-        "<" | ">" | "sqrt" | "root" | "argument" => Some(Case::Gen),
+        "<" | ">" | "sqrt" | "root" | "integrand" | "cube_root" | "argument" | "interval_from"
+        | "interval_to" => Some(Case::Gen),
         _ if lex::function(op) => Some(Case::Gen),
         _ => None,
     }
@@ -41,28 +57,41 @@ pub(super) fn operand(job: &Job, op: &str, expr: &Expr) -> Res<Option<String>> {
     let Some(case) = case(op) else {
         return Ok(None);
     };
-    let (side, expr) = match expr {
-        Expr::Postfix { op: side, arg } if op == "→" && matches!(side.as_str(), "⁺" | "⁻") => {
-            (term(Locale::Ru, side)?, arg.as_ref())
-        }
-        _ => ("", expr),
-    };
     let (sign, expr) = match expr {
         Expr::Unary { op, arg } if matches!(op.as_str(), "+" | "-") => {
             (words::sign(Locale::Ru, op), arg.as_ref())
         }
         _ => ("", expr),
     };
+    // The sign scopes over the side marker in x → −0⁺.
+    let (side, expr) = match expr {
+        Expr::Postfix { op: side, arg } if op == "→" && matches!(side.as_str(), "⁺" | "⁻") => {
+            (term(Locale::Ru, side)?, arg.as_ref())
+        }
+        _ => ("", expr),
+    };
     let value = match expr {
-        Expr::Number { literal } => decimal::speak(
-            Locale::Ru,
-            &Number::parse(literal, Locale::Ru, job.mode, false)?,
-            false,
-            Gram {
-                case,
-                ..Gram::default()
-            },
-        )?,
+        Expr::Number { literal } => {
+            let n = Number::parse(literal, Locale::Ru, job.mode, false)?;
+            if dictated(job, &n) {
+                let value = decimal::dictated(Locale::Ru, &n)?;
+                return Ok(Some(Locale::Ru.join(&[
+                    number_intro(case),
+                    sign,
+                    &value,
+                    side,
+                ])));
+            }
+            decimal::speak(
+                Locale::Ru,
+                &n,
+                false,
+                Gram {
+                    case,
+                    ..Gram::default()
+                },
+            )?
+        }
         Expr::Symbol { symbol } if symbol == "∞" => "бесконечности".into(),
         _ => return Ok(None),
     };
@@ -98,7 +127,10 @@ pub(super) fn domain(key: &str, case: Case) -> Option<String> {
     };
     Some(match key {
         "∅" => empty.into(),
-        "interval" => interval.into(),
+        "interval" | "interval_bounds" => {
+            let suffix = term(Locale::Ru, key).ok()?.strip_prefix("отрезок")?;
+            format!("{interval}{suffix}")
+        }
         "set" | "ℕ" | "ℤ" | "ℚ" | "ℝ" | "ℂ" | "ℙ" | "ℍ" => {
             let suffix = term(Locale::Ru, key).ok()?.strip_prefix("множество")?;
             format!("{set}{suffix}")

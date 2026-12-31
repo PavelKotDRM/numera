@@ -44,9 +44,9 @@ def inspect_tree(binary):
             for dest in re.findall(r"'(:\d+\.\d+)'", children):
                 tree = call(bus, dest, "/org/a11y/atspi/cache", "org.a11y.atspi.Cache.GetItems")
                 labels = ("Numera", "Text", "Markings", "Numbers", "Quantities", "Date & time",
-                          "Codes", "Formulas", "My dictionaries", "JSON")
+                          "Codes", "Formulas", "My dictionaries", "JSON", "Server")
                 if all(label in tree for label in labels):
-                    print("Linux AT-SPI exposed all seven tasks, My dictionaries and JSON")
+                    print("Linux AT-SPI exposed all seven tasks, My dictionaries, JSON and Server")
                     return
             time.sleep(0.5)
         raise RuntimeError("The Numera controls did not appear in the AT-SPI cache")

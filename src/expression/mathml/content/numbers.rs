@@ -100,7 +100,29 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
             return Err(invalid());
         }
         match (kind, rest) {
-            ("integer" | "real", []) => radix(self.job, first, base, kind == "integer"),
+            ("integer" | "real", []) => {
+                let mut value = radix(self.job, first, base, kind == "integer")?;
+                // Only restore the spelling of an already validated decimal.
+                // In particular a class must never change a value or its base.
+                if kind == "real"
+                    && base == 10
+                    && self.job.mode == Mode::Source
+                    && self.job.lang.pack().numbers.comma.is_some()
+                    && n.attribute("class")
+                        .is_some_and(|s| s.split_ascii_whitespace().any(|v| v == DECIMAL_COMMA))
+                {
+                    let atom = match &mut value {
+                        Expr::Unary { arg, .. } => arg.as_mut(),
+                        e => e,
+                    };
+                    if let Expr::Number { literal } = atom
+                        && let Some(i) = literal.find('.')
+                    {
+                        literal.replace_range(i..i + 1, ",");
+                    }
+                }
+                Ok(value)
+            }
             ("double" | "hexdouble", []) if base == 10 => {
                 let x = if kind == "hexdouble" {
                     if first.len() != 16 || !first.bytes().all(|c| c.is_ascii_hexdigit()) {

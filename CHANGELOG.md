@@ -1,5 +1,17 @@
 # Numera changelog
 
+## 0.9.0 · December 31, 2026 · local working build
+
+Rule set `1.8.0` preserves the decimal separator of each number in a Russian formula in source mode. [Server configuration and administration](Docs/server-ru.md) are available in Russian, English and Simplified Chinese.
+
+- Kept decimal commas, points, signs and trailing zeros through speech, plain notation, LaTeX, Unicode and both MathML variants. Added a fixture with the 83 reported cases. Earlier Russian readings with unnamed fractional scales now imply a comma. Explicit separator words remain available.
+- Plain expression output now spells stacked fractions as `frac(a;b)` to retain their structure on re-import. Ordinary division and the numeric fraction type keep their existing notation.
+- Preserved the order of factorials, primes, powers and subscripts in repeated conversion. Kept indices inside exponents and distinguished local calls from built-ins with a different number of arguments in Content MathML.
+- Improved the wording and reverse parsing of functions, logarithms, derivatives, integrals, intervals and numbered matrix rows. Preserved unnumbered legacy readings.
+- Added the desktop Server page and the `numera-http` configuration, validation, token generation and interactive administration commands. Both use the same local JSON profiles, lifecycle and status counters.
+- Added HTTPS, client certificate verification, HTTP/2, WebSocket and WSS, JSON-RPC 2.0, JSON Lines batches, gRPC with Protobuf, raw TCP with optional TLS, Unix sockets and Windows named pipes. Limits and authentication are shared across listeners.
+- Serialized the macOS release test harness to reduce timing failures under load. Kept the production conversion deadline. Expanded the archive verifier with authenticated requests, mixed decimal spelling and Protobuf contract checks.
+
 ## 0.8.0 · December 31, 2026 · local working build
 
 Rule set `1.7.0` updates formula readings in Russian, US English and Simplified Chinese.

@@ -35,11 +35,11 @@ terms! {
     "lim"=>"предел","limit","极限";
     "⋃"=>"объединение семейства","union over","广义并集";
     "⋂"=>"пересечение семейства","intersection over","广义交集";
-    "lower"=>"нижний предел","from","下限";
-    "upper"=>"верхний предел","to","上限";
+    "lower"=>"нижний предел","from","下限为";
+    "upper"=>"верхний предел","to","上限为";
     "at"=>"когда","as","当";
-    "integrand"=>"подынтегральная функция","of","被积函数";
-    "body"=>"выражение","of expression","表达式";
+    "integrand"=>"подынтегральная функция","of","被积函数为";
+    "body"=>"выражение","of expression","表达式为";
     "wrt"=>"по","with respect to","对";
     "end_int"=>"конец интеграла","end integral","积分结束";
     "end_sum"=>"конец суммы","end sum","求和结束";
@@ -56,7 +56,9 @@ terms! {
     "add"=>"прибавить","add","加上";
     "subtract"=>"вычесть","subtract","减去";
     "then"=>"затем","then","然后";
-    "angle_arg"=>"угла в","of an angle of","角度为";
+    "angle_arg"=>"угла в","an angle of","角度为";
+    "argument"=>"от","at","在";
+    "base_log"=>"логарифм по основанию","log base","以";
     "squared"=>"в квадрате","squared","的平方";
     "cubed"=>"в кубе","cubed","的立方";
     "cube_root"=>"кубический корень из","cube root of","立方根";
@@ -86,6 +88,7 @@ terms! {
     "sub"=>"с индексом","subscript","下标";
     "end_sub"=>"конец индекса","end subscript","下标结束";
     "vec"=>"вектор","vector","向量";
+    "arrow_vector"=>"стрелка над вектором с координатами","arrow over the vector with components","上方带箭头的向量坐标";
     "∇"=>"набла","nabla","纳布拉";
     "∇²"=>"лапласиан","Laplacian","拉普拉斯算子";
     "grad"=>"градиент","gradient","梯度";
@@ -135,6 +138,9 @@ terms! {
     "tuple"=>"кортеж","tuple","元组";
     "end_tuple"=>"конец кортежа","end tuple","元组结束";
     "interval"=>"отрезок","closed interval","闭区间";
+    "interval_bounds"=>"отрезок с границами","closed interval with endpoints","闭区间的端点为";
+    "interval_from"=>"отрезок от","the closed interval from","从";
+    "interval_to"=>"до","to","到";
     "end_interval"=>"конец отрезка","end interval","区间结束";
     "sep"=>"далее","next","下一项";
     "matrix"=>"матрица","matrix","矩阵";

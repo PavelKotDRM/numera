@@ -214,7 +214,7 @@ impl Reader<'_> {
                 }
                 if next.tag_name().name() != "mo"
                     && next.tag_name().name() != "mfenced"
-                    && !fenced(next)
+                    && !fenced(next, false)
                 {
                     if matches!(self.out.last(), Some(Function(_))) {
                         self.argument(next)?;
@@ -230,7 +230,7 @@ impl Reader<'_> {
                 continue;
             }
             if child.tag_name().name() == "mrow"
-                && !fenced(child)
+                && !fenced(child, false)
                 && (matches!(
                     self.out.last(),
                     Some(Prefix(_) | Quant(_) | Large(_) | Colon)
@@ -347,7 +347,7 @@ impl Reader<'_> {
                 // Top-level and argument rows have already been delimited.
                 let group = nested
                     && children.len() > 1
-                    && !fenced(node)
+                    && !fenced(node, true)
                     && self.job.kind == Kind::Expression;
                 if group {
                     self.push(Row)?;
@@ -450,13 +450,33 @@ impl Reader<'_> {
                 if tag == "mo"
                     && !is_large(base)
                     && !matches!(leaf(base).as_str(), "∂" | "ⅆ" | "d" | "∇")
+                    && !matches!(symbols::token(&leaf(base)), Some(Symbol(_)))
                 {
                     return Err(Fault::format(crate::tr().xml_base()));
                 }
+                // A prime, degree or direction is a postfix mark. It can
+                // follow an entire raised expression without a spoken group.
+                let accent = if self.job.kind == Kind::Expression
+                    && name == "msup"
+                    && children[1].tag_name().name() == "mo"
+                {
+                    match leaf(children[1]).as_str() {
+                        "°" | "∘" => Some("°"),
+                        "+" | "⁺" => Some("⁺"),
+                        "-" | "−" | "⁻" => Some("⁻"),
+                        symbol => match symbols::token(symbol) {
+                            Some(Post(mark @ ("′" | "″" | "‴" | "⁗"))) => Some(mark),
+                            _ => None,
+                        },
+                    }
+                } else {
+                    None
+                };
                 // A base occupies a single slot even if an exporter puts
                 // signed literals or nested powers behind transparent rows.
                 let wrap = self.job.kind == Kind::Expression
-                    && (matches!(tag, "msup" | "mrow" | "semantics")
+                    && (matches!(tag, "mrow" | "semantics")
+                        || tag == "msup" && accent.is_none()
                         || (tag == "mn" && leaf(base).starts_with(['-', '+'])));
                 if wrap {
                     self.push(Row)?;
@@ -464,6 +484,9 @@ impl Reader<'_> {
                 self.element(base, false)?;
                 if wrap {
                     self.push(EndRow)?;
+                }
+                if let Some(mark) = accent {
+                    return self.push(Post(mark));
                 }
                 if both || matches!(name, "msub" | "munder") {
                     self.push(Sub)?;
@@ -527,7 +550,9 @@ fn is_large(n: Node<'_, '_>) -> bool {
 
 // A pair of visible parentheses already creates an AST group. Don't group
 // twice, but don't flatten a row like (a)+(b) when it is a power base.
-fn fenced(node: Node<'_, '_>) -> bool {
+// An explicit set, vector or interval already scopes its row and must not
+// consume another parser level. Only parentheses delimit a function call.
+fn fenced(node: Node<'_, '_>, collections: bool) -> bool {
     if node.tag_name().name() != "mrow" {
         return false;
     }
@@ -538,6 +563,8 @@ fn fenced(node: Node<'_, '_>) -> bool {
             match leaf(c).as_str() {
                 "(" => level += 1,
                 ")" => level -= 1,
+                "{" | "[" | "⟨" | "⦃" if collections => level += 1,
+                "}" | "]" | "⟩" | "⦄" if collections => level -= 1,
                 _ => {}
             }
         }

@@ -38,6 +38,7 @@ pub(super) enum Token {
     EndBrace,
     Row,
     EndRow,
+    MathOrd,
     Bracket,
     EndBracket,
     Comma,
@@ -58,6 +59,14 @@ fn command(job: &Job, word: &str, tail: &mut &str) -> Res<Token> {
     Ok(match word {
         "frac" | "dfrac" | "tfrac" => Fraction,
         "sqrt" => SquareRoot,
+        "mathord" if job.kind == Kind::Expression => {
+            if let Some(after) = tail.trim_start().strip_prefix("{!!}") {
+                *tail = after;
+                Post("!!")
+            } else {
+                MathOrd
+            }
+        }
         "boxed" | "fbox" if job.kind == Kind::Expression => named_operator("boxed", tail),
         "text" if job.kind == Kind::Expression => Text(super::literal::from_tex(tail)?),
         "times" | "cdot" if job.kind != Kind::Expression => Op("*"),
@@ -323,11 +332,7 @@ pub(super) fn literal(job: &Job, text: &str) -> Res<Token> {
     if !n.sign.is_empty() {
         return Err(Fault::format(crate::tr().sign_separate()));
     }
-    let mut value = n.canonical();
-    if n.sep == Some(',') && mode == Mode::Source {
-        value = value.replace('.', ",");
-    }
-    Ok(Token::Number(value))
+    Ok(Token::Number(n.formula_literal(mode)))
 }
 
 fn delimiters(text: &str) -> Res<&str> {
@@ -502,15 +507,20 @@ fn tokenize(job: &Job, mut text: &str) -> Res<Vec<Token>> {
             c if number::superscript(c).is_some() => {
                 let mut exponent = String::new();
                 let mut consumed = 0;
+                let directional = out.iter().any(|t| t == &Op("→"));
                 for c in s.chars() {
                     let Some(ascii) = number::superscript(c) else {
                         break;
                     };
+                    if directional && !exponent.is_empty() && matches!(ascii, '+' | '-') {
+                        // The side mark in x → y²⁺ follows the power.
+                        break;
+                    }
                     exponent.push(ascii);
                     consumed += c.len_utf8();
                 }
                 text = &s[consumed..];
-                if matches!(exponent.as_str(), "+" | "-") && out.iter().any(|t| t == &Op("→")) {
+                if matches!(exponent.as_str(), "+" | "-") && directional {
                     out.push(if exponent == "+" {
                         Post("⁺")
                     } else {
@@ -611,13 +621,23 @@ fn tokenize(job: &Job, mut text: &str) -> Res<Vec<Token>> {
             }
             '0'..='9' => {
                 let mut len = s.bytes().take_while(u8::is_ascii_digit).count();
+                // In lists a bare comma can separate arguments. The TeX
+                // decimal spelling 1{,}20 is explicit in both linear formats.
+                if job.kind == Kind::Expression
+                    && job.lang.pack().numbers.comma.is_some()
+                    && let Some(fraction) = s[len..].strip_prefix("{,}")
+                    && fraction.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                {
+                    let digits = fraction.bytes().take_while(u8::is_ascii_digit).count();
+                    let value = format!("{},{}", &s[..len], &fraction[..digits]);
+                    text = &fraction[digits..];
+                    out.push(literal(job, &value)?);
+                    continue;
+                }
                 let sep = s.as_bytes().get(len).copied();
-                // In root(3,27) the comma terminates the integer degree, including in ru-RU.
-                let degree = out.ends_with(&[Root, Left]);
                 if sep == Some(b'.')
                     || (sep == Some(b',')
                         && job.lang.pack().numbers.comma.is_some()
-                        && !degree
                         && s.as_bytes().get(len + 1).is_some_and(u8::is_ascii_digit)
                         && !in_list(&out, &s[len + 1..]))
                 {
@@ -635,6 +655,10 @@ fn tokenize(job: &Job, mut text: &str) -> Res<Vec<Token>> {
                 if job.kind == Kind::Expression {
                     if let Some(start) = script_start(&s[..len]) {
                         len = start;
+                    } else if s[..len].ends_with('_') && s[len..].starts_with('{') {
+                        // A final explicit _{…} also works after a name with
+                        // an internal underscore, such as foo_bar_{n+1}.
+                        len -= 1;
                     }
                     if s[len..].starts_with('(')
                         && let Some(style) = MatrixStyle::from_name(&s[..len])
@@ -670,10 +694,40 @@ fn tokenize(job: &Job, mut text: &str) -> Res<Vec<Token>> {
     Ok(out)
 }
 
+// Only an explicit marker in this list can disambiguate decimal commas.
+// Ignore separators inside quoted atoms, child groups and later expressions.
+fn has_separator(mut rest: &str, marker: char) -> bool {
+    let mut depth = 0usize;
+    while let Some(c) = rest.chars().next() {
+        if depth == 0 && rest.starts_with(r"\end{") {
+            return false;
+        }
+        if c == '"' {
+            let Ok((_, tail)) = literal::quoted(rest) else {
+                return false;
+            };
+            rest = tail;
+            continue;
+        }
+        match c {
+            '(' | '[' | '{' | '⟨' | '⦃' => depth += 1,
+            ')' | ']' | '}' | '⟩' | '⦄' if depth == 0 => return false,
+            ')' | ']' | '}' | '⟩' | '⦄' => depth -= 1,
+            _ if depth == 0 && c == marker => return true,
+            _ => {}
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    false
+}
+
 // Commas between adjacent digits remain decimal marks outside list notation.
 fn in_list(out: &[Token], after_comma: &str) -> bool {
     use Token::*;
     let mut depth = 0;
+    let mut comma = false;
+    let mut semi = false;
+    let mut align = false;
     for (i, t) in out.iter().enumerate().rev() {
         match t {
             Right | SizedRight | EndBracket | SetClose | EndAngle | Finish(_) | EndBrace => {
@@ -684,16 +738,35 @@ fn in_list(out: &[Token], after_comma: &str) -> bool {
             {
                 depth -= 1
             }
-            Bracket | SetOpen | Angle | Begin(_) | BeginText(_) => return true,
-            Brace
-                if i == 0
+            Comma if depth == 0 => comma = true,
+            Semi if depth == 0 => semi = true,
+            Align if depth == 0 => align = true,
+            // [1,2;3,4] is the existing two-by-two matrix spelling.
+            Bracket => return i == 0 || !matches!(out[i - 1], SquareRoot),
+            Begin(_) => return !(align || has_separator(after_comma, '&')),
+            BeginText(_) => return true,
+            SetOpen | Angle => return !(semi || has_separator(after_comma, ';')),
+            // Bare braces in a collection inherit the outer list context:
+            // {1,{2,3}} has a nested set. TeX argument braces (as in
+            // \frac{1,20}{3}) instead shield a decimal from an outer list.
+            Brace if i > 0 && matches!(out[i - 1], Brace | SetOpen | Comma | Semi) => {
+                if semi || has_separator(after_comma, ';') {
+                    return false;
+                }
+            }
+            Brace => {
+                return (i == 0
                     || matches!(out[i - 1], Sub | Op("×" | "*"))
-                    || matches!(out[i - 1], Op(op) if symbols::set_operator(op)) =>
-            {
-                return true;
+                    || matches!(out[i - 1], Op(op) if symbols::set_operator(op)))
+                    && !(semi || has_separator(after_comma, ';'));
             }
             Left | SizedLeft => {
-                return i > 0
+                if i > 0 && out[i - 1] == Root {
+                    // root(3,27) has two arguments. A semicolon frees a
+                    // comma in the degree, as in root(1,20;3,5).
+                    return !(semi || comma || has_separator(after_comma, ';'));
+                }
+                return (i > 0
                     && matches!(
                         out[i - 1],
                         Binomial | Fraction | Id(_) | Post(_) | Op("∈" | "∉")
@@ -703,7 +776,8 @@ fn in_list(out: &[Token], after_comma: &str) -> bool {
                         tail.starts_with(['∈', '∉'])
                             || tail.starts_with(r"\in")
                             || tail.starts_with(r"\notin")
-                    });
+                    }))
+                    && !(semi || has_separator(after_comma, ';'));
             }
             _ => {}
         }

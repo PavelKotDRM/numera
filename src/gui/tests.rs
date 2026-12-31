@@ -114,6 +114,73 @@ fn click(ctx: &egui::Context, app: &mut Desktop, label: &str) -> FullOutput {
     frame(ctx, app, 1110., vec![event(false)])
 }
 
+#[cfg(feature = "http")]
+#[test]
+fn server_workspace_preserves_drafts_and_masks_credentials_in_every_language() {
+    let token = "private-test-value-for-gui-redaction";
+    for &language in UiLanguage::ALL {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut app = Desktop::new(Request::new("x+1,20", Locale::Ru, Kind::Expression));
+        app.set_ui_language(language);
+        let draft = app.request.clone();
+        app.server = Some(Box::new(server::Panel::new(
+            crate::http::Settings::default(),
+            Some(token.into()),
+        )));
+        click(&ctx, &mut app, language.server_title());
+        assert!(app.server_open);
+        click(&ctx, &mut app, language.help());
+        let help = frame(&ctx, &mut app, 1110., vec![]);
+        assert!(has_label(&help, language.server_help_start()).is_some());
+        assert!(has_label(&help, language.help_start()).is_none());
+        assert!(
+            !help
+                .shapes
+                .iter()
+                .any(|s| matches!(&s.shape, Shape::Text(t) if t.galley.text().contains(token)))
+        );
+        app.help = false;
+        frame(&ctx, &mut app, 1110., vec![]);
+        for page in [
+            language.server_security(),
+            language.server_limits(),
+            language.server_network(),
+        ] {
+            click(&ctx, &mut app, page);
+            for width in [520., 660., 840., 1110.] {
+                let out = frame(&ctx, &mut app, width, vec![]);
+                assert!(has_label(&out, language.server_start()).is_some());
+                if page == language.server_network() && width >= 840. {
+                    let http = has_label(&out, "127.0.0.1:8787").unwrap();
+                    let tcp = has_label(&out, "127.0.0.1:8788").unwrap();
+                    assert!(
+                        (http.x - tcp.x).abs() < 3.,
+                        "misaligned addresses in {language}"
+                    );
+                }
+                for shape in out.shapes {
+                    if let Shape::Text(t) = shape.shape {
+                        assert!(!t.galley.text().contains(token));
+                        if t.galley.text().is_empty() {
+                            continue;
+                        }
+                        let r = t.visual_bounding_rect();
+                        assert!(
+                            r.right() <= width + 2. && r.left() >= -2.,
+                            "{language} {page} {width} {r:?} {:?}",
+                            t.galley.text()
+                        );
+                    }
+                }
+            }
+        }
+        click(&ctx, &mut app, language.server_back());
+        assert!(!app.server_open);
+        assert_eq!(app.request, draft);
+    }
+}
+
 #[test]
 fn navigation_preserves_text_settings_and_the_last_type_in_each_section() {
     for (ui, locale) in [

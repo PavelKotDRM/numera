@@ -238,8 +238,8 @@ fn infix_text(lhs: &str, op: &str, rhs: &str) -> String {
 
 fn canonical(expr: &Expr) -> String {
     match expr {
-        Expr::Number { literal } => literal.replace(',', "."),
-        Expr::Identifier { name } => name.clone(),
+        Expr::Number { literal } => literal.clone(),
+        Expr::Identifier { .. } => unicode::render(expr),
         Expr::Group { arg } => format!("({})", canonical(arg)),
         Expr::Unary { op, arg } if matches!(op.as_str(), "+" | "-") => {
             format!("{op}{}", canonical(arg))
@@ -247,8 +247,17 @@ fn canonical(expr: &Expr) -> String {
         Expr::Binary { op, left, right } => {
             let a = canonical(left);
             let b = canonical(right);
-            if op == "^" && matches!(**right, Expr::Binary { .. }) {
-                format!("{a}^({b})")
+            if op == "^"
+                && matches!(
+                    **right,
+                    Expr::Binary { .. }
+                        | Expr::Subscript { .. }
+                        | Expr::Postfix { .. }
+                        | Expr::Apply { .. }
+                )
+            {
+                // Braces scope the exponent without inventing spoken parentheses.
+                format!("{a}^{{{b}}}")
             } else {
                 infix_text(&a, op, &b)
             }
@@ -256,19 +265,34 @@ fn canonical(expr: &Expr) -> String {
         Expr::Fraction {
             numerator,
             denominator,
-        } => format!("(({})/({}))", canonical(numerator), canonical(denominator)),
+        } => {
+            // A stacked fraction and a parenthesized division have distinct
+            // readings. Keep them distinct on re-import, including 1,20.
+            format!("frac({};{})", canonical(numerator), canonical(denominator))
+        }
         Expr::Root { degree, radicand } => {
             if let Some(d) = degree {
-                format!("root({},{})", canonical(d), canonical(radicand))
+                let degree = canonical(d);
+                let sep = if degree.contains(',') { ';' } else { ',' };
+                format!("root({degree}{sep}{})", canonical(radicand))
             } else {
                 format!("sqrt({})", canonical(radicand))
             }
         }
         Expr::Call { name, arg } => format!("{name}({})", canonical(arg)),
         Expr::Subscript { base, index }
-            if matches!(**index, Expr::Number { .. } | Expr::Identifier { .. }) =>
+            if !matches!(**base, Expr::Subscript { .. })
+                && matches!(**index, Expr::Number { .. } | Expr::Identifier { .. }) =>
         {
-            format!("{}_{}", canonical(base), canonical(index))
+            let a = canonical(base);
+            let i = canonical(index);
+            // The lexer treats aBc_2 as a single name but aBc_{2} as a
+            // subscript. A quoted name such as `x_1` is already delimited.
+            if matches!(&**base, Expr::Identifier { name } if name.is_ascii() && name.len() > 1) {
+                format!("{a}_{{{i}}}")
+            } else {
+                format!("{a}_{i}")
+            }
         }
         _ => unicode::render(expr),
     }

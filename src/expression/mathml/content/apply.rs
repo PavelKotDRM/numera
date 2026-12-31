@@ -14,8 +14,9 @@ pub(super) fn assoc(op: &str, a: Expr, b: Expr) -> Expr {
             Expr::Unary { op: s, .. } if matches!(s.as_str(), "+" | "-" | "±" | "∓") => {
                 op == "^" && !right
             }
-            Expr::Quantifier { .. } => op != "^" || !right,
-            Expr::Large { .. } => op == "^" && !right,
+            // A delimited body fixes the endpoint in every exported notation.
+            Expr::Quantifier { body: None, .. } => op != "^" || !right,
+            Expr::Large { body: None, .. } => op == "^" && !right,
             _ => false,
         };
         if needs { group(x) } else { x }
@@ -35,13 +36,19 @@ pub(super) fn target<'a, 'b>(n: Xml<'a, 'b>) -> Res<Xml<'a, 'b>> {
     Err(Fault::limit("xml_depth"))
 }
 fn atomic(x: Expr) -> Expr {
-    if matches!(
-        x,
-        Expr::Unary { .. } | Expr::Binary { .. } | Expr::Quantifier { .. } | Expr::Large { .. }
-    ) {
-        group(x)
-    } else {
+    let needs_group = match &x {
+        Expr::Unary { op, .. } => matches!(op.as_str(), "+" | "-" | "±" | "∓"),
+        Expr::Quantifier { body, .. } | Expr::Large { body, .. } => body.is_none(),
+        Expr::Binary { .. } => true,
+        _ => false,
+    };
+    if needs_group { group(x) } else { x }
+}
+fn postfix_base(x: Expr) -> Expr {
+    if matches!(&x, Expr::Binary { op, .. } if op == "^") {
         x
+    } else {
+        atomic(x)
     }
 }
 fn differential_start(x: &Expr) -> bool {
@@ -128,27 +135,7 @@ fn native_arg(name: &str, args: Vec<Expr>) -> Res<Expr> {
             | "right_compose"
             | "momentabout"
             | "nthdiff"
-    ) && args.len()
-        != if matches!(
-            name,
-            "quotient"
-                | "rem"
-                | "factorof"
-                | "notprsubset"
-                | "complex"
-                | "polar"
-                | "map"
-                | "suchthat"
-                | "listMap"
-                | "listSuchThat"
-                | "cons"
-                | "append"
-                | "restriction"
-        ) {
-            2
-        } else {
-            1
-        }
+    ) && args.len() != dictionary::fixed_arity(name).unwrap_or(1)
     {
         return Err(invalid());
     }
@@ -434,7 +421,10 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                 if name == "tendsto"
                     && let Some(direction @ ("above" | "below")) = op.attribute("type")
                 {
-                    b = post(if direction == "above" { "⁺" } else { "⁻" }, atomic(b))
+                    b = post(
+                        if direction == "above" { "⁺" } else { "⁻" },
+                        postfix_base(b),
+                    )
                 }
                 expr = assoc(sign, expr, b)
             }
@@ -465,8 +455,12 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                 })
             }
             "factorial" | "doubleFactorial" => {
-                let arg = atomic(single(args)?);
-                let arg = if matches!(&arg, Expr::Postfix { op, .. } if op == "!" || op == "!!") {
+                let arg = postfix_base(single(args)?);
+                // Two nested single factorials require a visible group.
+                // A double factorial has its own unambiguous spelling.
+                let arg = if name == "factorial"
+                    && matches!(&arg, Expr::Postfix { op, .. } if op == "!")
+                {
                     group(arg)
                 } else {
                     arg
@@ -819,7 +813,7 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                 args.extend_from_slice(samples);
                 call("moment", args)
             }
-            ("diff", [f]) => post("′", atomic(f.clone())),
+            ("diff", [f]) => post("′", postfix_base(f.clone())),
             ("nthdiff", [Expr::Number { literal }, f]) => {
                 let n = literal.parse::<usize>().map_err(|_| invalid())?;
                 if !(1..=limits::DEPTH).contains(&n) {
@@ -832,7 +826,7 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                         arg: Some(Box::new(body)),
                     }
                 } else if n <= 4 {
-                    post(["′", "″", "‴", "⁗"][n - 1], atomic(f.clone()))
+                    post(["′", "″", "‴", "⁗"][n - 1], postfix_base(f.clone()))
                 } else {
                     call("nthdiff", args.to_vec())
                 }

@@ -345,6 +345,46 @@ proptest! {
     }
 
     #[test]
+    fn spoken_formula_preserves_mixed_decimal_spellings(
+        whole in "[0-9]{1,5}", fraction in "[0-9]{1,7}", sign in prop::sample::select(vec!["", "-", "+"]),
+        context in 0..5usize,
+    ) {
+        let comma = format!("{sign}{whole},{fraction}");
+        let point = format!("{sign}{whole}.{fraction}");
+        let src = match context {
+            0 => format!("({comma})+({point})"),
+            1 => format!("x≤{comma}∧y>{point}"),
+            2 => format!("f({comma};{point})"),
+            3 => format!(r"\frac{{{comma}}}{{{point}}}"),
+            _ => format!(r"\begin{{pmatrix}}{point}&{comma}\end{{pmatrix}}"),
+        };
+        let mut req = Request::new(src, Locale::Ru, Kind::Expression);
+        let Outcome::Complete(a) = convert(&req).unwrap() else { unreachable!() };
+        req.input = a.text.clone().into();
+        req.direction = Direction::Parse;
+        let Outcome::Complete(b) = convert(&req).unwrap_or_else(|e| panic!("{req:?}: {e:?}")) else { unreachable!() };
+        prop_assert_eq!(&a.ast, &b.ast, "{}", a.text);
+        let n = b.notation.unwrap();
+        for separator in [",", "."] {
+            let mn = format!("<mn>{whole}{separator}{fraction}</mn>");
+            prop_assert_eq!(n.mathml.matches(&mn).count(), 1, "{}: {}", a.source, n.mathml);
+        }
+        req.direction = Direction::Render;
+        for (syntax, text) in [
+            (Syntax::Text, b.value),
+            (Syntax::Latex, n.latex),
+            (Syntax::Unicode, n.unicode),
+            (Syntax::Mathml, n.mathml),
+            (Syntax::ContentMathml, n.content_mathml),
+        ] {
+            req.syntax = Some(syntax);
+            req.input = text.into();
+            let Outcome::Complete(c) = convert(&req).unwrap_or_else(|e|panic!("{req:?}: {e:?}")) else { unreachable!() };
+            prop_assert_eq!(&a.ast, &c.ast, "{:?}", req);
+        }
+    }
+
+    #[test]
     fn semantic_interchange(xml in content_expression(), l in 0..3usize) {
         let locale=[Locale::Ru,Locale::En,Locale::Zh][l];
         let mut r = Request::new(xml, locale, Kind::Expression);

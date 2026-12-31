@@ -115,10 +115,25 @@ impl Number {
             .all(|b| b == b'0')
     }
     pub fn canonical(&self) -> String {
+        self.with_separator('.')
+    }
+
+    /// Formula leaves carry their own separator. A single formula may use
+    /// different spellings of the same number in neighbouring operands.
+    pub(crate) fn formula_literal(&self, mode: Mode) -> String {
+        let sep = if mode == Mode::Source {
+            self.sep.unwrap_or('.')
+        } else {
+            '.'
+        };
+        self.with_separator(sep)
+    }
+
+    fn with_separator(&self, sep: char) -> String {
         if self.fraction.is_empty() {
             format!("{}{}", self.sign, self.whole)
         } else {
-            format!("{}{}.{}", self.sign, self.whole, self.fraction)
+            format!("{}{}{sep}{}", self.sign, self.whole, self.fraction)
         }
     }
 }

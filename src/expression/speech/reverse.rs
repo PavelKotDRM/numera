@@ -9,6 +9,7 @@ use super::{
 #[derive(Clone)]
 enum Piece {
     Key(&'static str),
+    Row(usize),
     Wrt(usize),
     Atom(Token),
 }
@@ -35,18 +36,21 @@ fn atom(job: &Job, s: &str, previous: &[Piece], next: Option<&str>) -> Res<Piece
     if next == Some("°") && l == Locale::Zh && s == "两" {
         return Ok(Piece::Atom(Number("2".into())));
     }
+    if l == Locale::Ru
+        && s == "единицы"
+        && matches!(prev, Some(Piece::Key("argument" | "interval_to")))
+    {
+        return Ok(Piece::Atom(Number("1".into())));
+    }
     let candidates = atoms(job, s);
     if candidates.is_empty()
         && l == Locale::Ru
         && let Some(Piece::Key(key)) = prev
-        && let Some(case) = russian::case(match *key {
-            "integrand" | "cube_root" => "root",
-            other => other,
-        })
-        && let Ok(n) = decimal::read_case(l, &words::normalize(l, s), job.mode, false, case)
+        && let Some(case) = russian::case(key)
+        && let Ok(n) = decimal::read_formula(l, &words::normalize(l, s), job.mode, case)
         && n.sign.is_empty()
     {
-        return Ok(Piece::Atom(Number(n.canonical())));
+        return Ok(Piece::Atom(Number(n.formula_literal(job.mode))));
     }
     let decoded = unique(candidates)?;
     Ok(Piece::Atom(match decoded {
@@ -110,6 +114,12 @@ fn tokenize(job: &Job, text: &str) -> Res<Vec<Piece>> {
                     Piece::Key(key)
                 }),
                 Meaning::Run("wrt", n) => result.push(Piece::Wrt(n)),
+                Meaning::Row(n) => result.push(Piece::Row(n)),
+                Meaning::Derivative(kind, n) => result.extend([
+                    Piece::Key(kind),
+                    Piece::Key("order"),
+                    Piece::Atom(Number(n.to_string())),
+                ]),
                 Meaning::Run(key, n) => result.extend(std::iter::repeat_n(Piece::Key(key), n)),
                 Meaning::FromSet(key) => result.extend([Piece::Key("∈"), Piece::Key(key)]),
                 Meaning::Operator(name) => result.extend(
@@ -141,6 +151,7 @@ impl Reader<'_> {
         match self.words.first() {
             Some(Piece::Key(k)) => k,
             Some(Piece::Wrt(_)) => "wrt",
+            Some(Piece::Row(_)) => "row",
             Some(Piece::Atom(_)) => "atom",
             None => "",
         }
@@ -175,9 +186,20 @@ impl Reader<'_> {
         Ok(vars)
     }
 
-    fn simple_atom(&mut self) -> Res<Token> {
+    fn signed_atom(&mut self, out: &mut Vec<Token>) -> Res<()> {
+        if matches!(self.key(), "+" | "-") {
+            out.push(Op(self.key()));
+            self.take()?;
+        }
         match self.take()? {
-            Piece::Atom(t @ (Number(_) | Id(_))) => Ok(t),
+            Piece::Atom(t @ (Number(_) | Id(_))) => {
+                out.push(t);
+                Ok(())
+            }
+            Piece::Key("∞") => {
+                out.push(Symbol("∞".into()));
+                Ok(())
+            }
             _ => Err(invalid()),
         }
     }
@@ -191,7 +213,15 @@ impl Reader<'_> {
 
     fn large(&mut self, op: &'static str, d: usize) -> Res<Vec<Token>> {
         let mut out = vec![Large(op)];
-        if !matches!(self.key(), "lower" | "at" | "upper" | "body" | "integrand") {
+        if self.lang == Locale::Ru && symbols::integral(op) && self.key() == "argument" {
+            self.take()?;
+            out.extend([Sub, Brace]);
+            self.signed_atom(&mut out)?;
+            self.expect("interval_to")?;
+            out.extend([EndBrace, Op("^"), Brace]);
+            self.signed_atom(&mut out)?;
+            out.push(EndBrace);
+        } else if !matches!(self.key(), "lower" | "at" | "upper" | "body" | "integrand") {
             return Ok(out);
         }
         let end = match op {
@@ -233,7 +263,7 @@ impl Reader<'_> {
         if n > limits::DEPTH {
             return Err(Fault::limit("derivative_order"));
         }
-        let arg = if self.key() == "of" {
+        let arg = if self.key() == "of" || self.lang == Locale::En && self.key() == "integrand" {
             self.take()?;
             Some(self.sequence(&["wrt"], d + 1)?)
         } else {
@@ -266,8 +296,14 @@ impl Reader<'_> {
         if system && self.key() != row {
             out.extend(self.sequence(&[row, end], d + 1)?);
         }
+        let mut number = 0;
         while self.key() == row {
-            self.take()?;
+            number += 1;
+            if let Piece::Row(n) = self.take()?
+                && n != number
+            {
+                return Err(invalid());
+            }
             if out.len() > 1 {
                 out.push(Line);
             }
@@ -342,7 +378,7 @@ impl Reader<'_> {
                     continue;
                 }
                 Piece::Key(k) => k,
-                Piece::Wrt(_) => return Err(invalid()),
+                Piece::Wrt(_) | Piece::Row(_) => return Err(invalid()),
             };
             match key {
                 "open" | "expr" => out.push(Left),
@@ -358,29 +394,51 @@ impl Reader<'_> {
                 "set" => out.push(SetOpen),
                 "end_set" => out.push(SetClose),
                 "vector" => out.push(Angle),
+                "arrow_vector" => out.extend([Prefix("vec"), Angle]),
                 "end_vector" => out.push(EndAngle),
                 "tuple" => out.push(Left),
                 "end_tuple" => out.push(Right),
-                "interval" => out.push(Bracket),
+                "interval" | "interval_bounds" => out.push(Bracket),
+                "interval_from" => {
+                    out.push(Bracket);
+                    self.signed_atom(&mut out)?;
+                    self.expect(if self.lang == Locale::En {
+                        "upper"
+                    } else {
+                        "interval_to"
+                    })?;
+                    out.push(Comma);
+                    self.signed_atom(&mut out)?;
+                    if self.lang == Locale::Zh {
+                        self.expect("interval_end")?;
+                    }
+                    out.push(EndBracket);
+                }
                 "end_interval" => out.push(EndBracket),
                 "sep" => out.push(Comma),
                 "base_log" => {
-                    let base = self.simple_atom()?;
-                    self.expect("argument")?;
-                    out.extend([
-                        Function("log".into()),
-                        Sub,
-                        Brace,
-                        base,
-                        EndBrace,
-                        Left,
-                        self.simple_atom()?,
-                        Right,
-                    ]);
+                    out.extend([Function("log".into()), Sub, Brace]);
+                    self.signed_atom(&mut out)?;
+                    self.expect(match self.lang {
+                        Locale::En => "integrand",
+                        Locale::Zh => "log_mid",
+                        _ => "argument",
+                    })?;
+                    out.extend([EndBrace, Left]);
+                    self.signed_atom(&mut out)?;
+                    if self.lang == Locale::Zh {
+                        self.expect("log_end")?;
+                    }
+                    out.push(Right);
                 }
                 "argument" if matches!(out.last(), Some(Id(_) | Post("′" | "″" | "‴" | "⁗"))) =>
                 {
-                    out.extend([Left, self.simple_atom()?, Right]);
+                    out.push(Left);
+                    self.signed_atom(&mut out)?;
+                    if self.lang == Locale::Zh {
+                        self.expect("arg_end")?;
+                    }
+                    out.push(Right);
                 }
                 "then"
                     if matches!(out.last(), Some(Post(_)))

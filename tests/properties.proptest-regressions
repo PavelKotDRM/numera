@@ -12,3 +12,4 @@ cc fc6ac3b9c4db9db7563a0a7b7bfab91122e6bf0829a5d7c932bc571e342e1a51 # shrinks to
 cc 954e1b7311581801342f2685e7dd4f4047c50a40ab3a8fed54731049effef586 # shrinks to xml = "<list><apply><minus/><apply><sin/><cn>0</cn></apply></apply><cn>0</cn></list>", l = 2
 cc e9201ab59d5583caad414cf77e2d38d5871967faaadbfbd3343184877f5f729f # shrinks to xml = "<apply><plus/><cn>0</cn><apply><factorial/><apply><diff/><bvar><ci>t</ci></bvar><ci>x</ci></apply></apply></apply>", l = 0
 cc e58c601cf2d303e42298a442969c2bec0ebfd8a4fff82e08ffd7fc6e1818b1e1 # shrinks to xml = "<apply><abs/><apply><ceiling/><apply><factorial/><cn>-1</cn></apply></apply></apply>", l = 0
+cc c04b5f16a83635c4fdcce7dfaa78bd1a37cb805d8756fd182f2c287349e6f2de # shrinks to xml = "<list><cn>0</cn><apply><sum/><bvar><ci>n</ci></bvar><lowlimit><cn>1</cn></lowlimit><uplimit><cn>3</cn></uplimit><apply><csymbol cd=\"my.cd\">foo</csymbol><ci>x</ci></apply></apply></list>", l = 1

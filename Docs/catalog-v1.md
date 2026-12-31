@@ -1,6 +1,6 @@
 # Numera working catalog 1.4
 
-Revision of December 31, 2026 for rule set `1.7.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
+Revision of December 31, 2026 for rule set `1.8.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
 
 ## Reading the matrix
 
@@ -106,8 +106,9 @@ The initial `cargo run --release --example probe` measured 2000 Windows x64 iter
 | Core time / HTTP timeout | 250 ms with cooperative checks / 5 s |
 | Dictionary files | 2 MiB per library, up to 64 dictionaries and 4,096 entries in total. Inline arrays also fit within the request limit |
 | Core working data | 8 MiB logical budget, including estimated token and string expansion. Excludes shared tables, code and process stack |
-| HTTP request and batch line / JSON response | 32 KiB / 128 KiB |
-| HTTP | 60 requests per 60 seconds per instance, up to 8 in flight |
+| HTTP body, gRPC request, WebSocket message or stream line / individual conversion response | 32 KiB / 128 KiB |
+| Server defaults | 60 calls per 60 seconds per instance, up to 8 in flight, 64 open connections, 60 seconds idle |
+| JSON Lines over HTTP or JSON-RPC array | 16 calls per batch within the 32 KiB request limit |
 | Exact powers and roots | Absolute integer exponent or root degree up to 32, at most 4096 bits per rational component |
 | Evaluation | 100,000 steps, 10,000 indexed iterations, derivative order up to 32, up to 512 symbolic nodes or aggregate cells |
 

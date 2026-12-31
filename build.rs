@@ -4,6 +4,16 @@ mod messages;
 fn main() -> std::io::Result<()> {
     println!("cargo:rerun-if-changed=build.rs");
     messages::generate()?;
+    #[cfg(feature = "http")]
+    {
+        println!("cargo:rerun-if-changed=api/numera.proto");
+        let schema =
+            protox::compile(["api/numera.proto"], ["api"]).map_err(std::io::Error::other)?;
+        tonic_prost_build::configure()
+            .build_client(false)
+            .boxed(".numera.v1.ConvertReply.result.complete")
+            .compile_fds(schema)?;
+    }
     #[cfg(all(windows, feature = "gui"))]
     add_icon()?;
     Ok(())

@@ -18,12 +18,33 @@ mod navigation;
 mod output;
 mod preview;
 mod samples;
+#[cfg(feature = "http")]
+mod server;
 #[cfg(test)]
 mod tests;
 mod theme;
 mod units;
 
 pub fn run() -> eframe::Result {
+    launch(
+        #[cfg(feature = "http")]
+        None,
+    )
+}
+
+/// Open the server workspace without starting a listener.
+#[cfg(feature = "http")]
+pub fn run_server(
+    settings: crate::http::Settings,
+    token: Option<String>,
+    language: Option<UiLanguage>,
+) -> eframe::Result {
+    launch(Some((server::Panel::new(settings, token), language)))
+}
+
+fn launch(
+    #[cfg(feature = "http")] initial: Option<(server::Panel, Option<UiLanguage>)>,
+) -> eframe::Result {
     let options = eframe::NativeOptions {
         persist_window: false,
         viewport: ViewportBuilder::default()
@@ -36,7 +57,7 @@ pub fn run() -> eframe::Result {
     eframe::run_native(
         "Numera",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             theme::install(&cc.egui_ctx);
             let saved = cc.storage.and_then(|s| s.get_string("theme"));
             let preference = theme::preference(saved.as_deref());
@@ -47,12 +68,22 @@ pub fn run() -> eframe::Result {
                 .and_then(|tag| tag.parse().ok())
                 .or_else(|| sys_locale::get_locale().and_then(|tag| UiLanguage::matching(&tag)))
                 .unwrap_or_default();
+            #[cfg(feature = "http")]
+            let language = initial
+                .as_ref()
+                .and_then(|(_, language)| *language)
+                .unwrap_or(language);
             let mut app = Desktop {
                 preference,
                 library: language.with_current(dictionaries::Editor::local),
                 ..Desktop::default()
             };
             app.set_ui_language(language);
+            #[cfg(feature = "http")]
+            if let Some((panel, _)) = initial {
+                app.server = Some(Box::new(panel));
+                app.server_open = true;
+            }
             cc.egui_ctx
                 .send_viewport_cmd(ViewportCommand::Title(language.window_name().to_owned()));
             Ok(Box::new(app))
@@ -81,6 +112,10 @@ pub struct Desktop {
     settings: bool,
     pending: Fields,
     preference: ThemePreference,
+    #[cfg(feature = "http")]
+    server: Option<Box<server::Panel>>,
+    #[cfg(feature = "http")]
+    server_open: bool,
 }
 
 impl Default for Desktop {
@@ -116,6 +151,10 @@ impl Desktop {
             settings: false,
             pending: Fields::new(),
             preference: ThemePreference::System,
+            #[cfg(feature = "http")]
+            server: None,
+            #[cfg(feature = "http")]
+            server_open: false,
         }
     }
 
@@ -331,22 +370,32 @@ impl Desktop {
                 ui.spacing_mut().item_spacing.x = 6.;
                 ui.spacing_mut().button_padding.x = 6.;
             }
-            logo(ui);
+            if !cfg!(feature = "http") || ui.available_width() >= 555. {
+                logo(ui);
+            }
             ui.label(bold("Numera", if compact { 21. } else { 25. }, p.ink));
             let caption = crate::tr().app_caption();
+            #[cfg(feature = "http")]
+            let caption = if self.server_open {
+                crate::tr().server_caption()
+            } else {
+                caption
+            };
             let caption_width = ui
                 .painter()
                 .layout_no_wrap(caption.into(), FontId::proportional(16.), p.muted)
                 .size()
                 .x;
-            // Leave room for both pickers, the help action and the separator.
-            if ui.available_width() >= caption_width + 510. {
+            let actions = if cfg!(feature = "http") { 650. } else { 510. };
+            if ui.available_width() >= caption_width + actions {
                 ui.add_space(6.);
                 ui.separator();
                 ui.add_space(6.);
                 ui.label(text(caption, 16., p.muted));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                #[cfg(feature = "http")]
+                self.server_button(ui);
                 if ui
                     .add(
                         Button::new(bold(crate::tr().help(), 14., p.muted))
@@ -360,7 +409,7 @@ impl Desktop {
                 }
                 let mut selected = self.preference;
                 ComboBox::from_id_salt("theme")
-                    .width(if compact { 111. } else { 176. })
+                    .width(if compact { 98. } else { 176. })
                     .selected_text(if compact {
                         theme::title(selected).to_owned()
                     } else {
@@ -383,7 +432,7 @@ impl Desktop {
                 let mut language = crate::tr();
                 let picker = ComboBox::from_id_salt("interface_language");
                 let picker = if compact {
-                    picker.width(105.).selected_text(language.native_name())
+                    picker.width(92.).selected_text(language.native_name())
                 } else {
                     picker
                         .width(148.)
@@ -531,6 +580,11 @@ impl Desktop {
     }
 
     fn help_content(&mut self, ui: &mut Ui) {
+        #[cfg(feature = "http")]
+        if self.server_open {
+            server::help(ui);
+            return;
+        }
         let p = colors(ui);
         ui.label(crate::tr().help_start());
         ui.label(crate::tr().section_help());
@@ -624,6 +678,27 @@ impl Desktop {
             .frame(top)
             .show_separator_line(false)
             .show(ui, |ui| self.top(ui));
+        #[cfg(feature = "http")]
+        if self.server_open {
+            CentralPanel::default()
+                .frame(
+                    Frame::new()
+                        .fill(p.paper)
+                        .inner_margin(Margin::symmetric(pad, 16)),
+                )
+                .show(ui, |ui| {
+                    ScrollArea::vertical()
+                        .id_salt("server")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            if let Some(server) = self.server.as_mut() {
+                                server.show(ui);
+                            }
+                        });
+                });
+            self.windows(&ctx);
+            return;
+        }
         Panel::top("navigation")
             .frame(Frame::new().fill(p.panel).inner_margin(Margin {
                 left: pad,

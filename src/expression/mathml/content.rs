@@ -15,6 +15,9 @@ mod write;
 pub(in crate::expression) use write::{as_typed, export, typed};
 
 type Xml<'a, 'b> = Node<'a, 'b>;
+// Use an ordinary styling class to retain spelling while the numeric
+// token itself stays a locale-independent Content MathML real.
+const DECIMAL_COMMA: &str = "numera-decimal-comma";
 fn tag<'a, 'b>(n: Xml<'a, 'b>) -> &'b str {
     n.tag_name().name()
 }

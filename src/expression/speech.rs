@@ -7,6 +7,51 @@ mod vocabulary;
 use crate::measure::angle;
 pub(super) use forward::{fragment, say, short_answer};
 
+// These final phrases are specific to Chinese word order. The inverse
+// requires them to distinguish a complete application from a partial one.
+const ZH_ARGUMENT_END: &str = "处的值";
+const ZH_LOG_MIDDLE: &str = "为底";
+const ZH_LOG_END: &str = "的对数";
+const ZH_INTERVAL_END: &str = "的闭区间";
+const ZH_INTEGRATION_VARIABLE: &str = "积分变量为";
+
+fn row_heading(l: Locale, row: usize) -> Res<String> {
+    let order = words::ordinal(l, row as u128, Gram::fem())?;
+    Ok(l.join(&[&order, term(l, "row")?]))
+}
+
+fn derivative_heading(l: Locale, kind: &str, order: usize) -> Res<String> {
+    let label = term(l, kind)?;
+    if order < 2 {
+        return Ok(label.into());
+    }
+    Ok(match l {
+        Locale::En => format!(
+            "{} {label}",
+            words::ordinal(l, order as u128, Gram::default())?
+        ),
+        Locale::Zh => format!("{}阶{label}", words::small(l, order as u32)),
+        _ => {
+            let gram = Gram {
+                case: words::Case::Gen,
+                ..Gram::default()
+            };
+            let ordinal = words::ordinal(l, order as u128, gram)?;
+            l.join(&[label, &ordinal, term(l, "order")?])
+        }
+    })
+}
+
+fn simple_value(expr: &Expr) -> bool {
+    let expr = match expr {
+        Expr::Unary { op, arg } if matches!(op.as_str(), "+" | "-") => arg,
+        _ => expr,
+    };
+    matches!(expr, Expr::Number { .. })
+        || matches!(expr, Expr::Symbol { symbol } if symbol == "∞")
+        || matches!(expr, Expr::Identifier { name } if !named_constant(name))
+}
+
 fn degree_literal(job: &Job, expr: &Expr) -> Res<Option<Number>> {
     let (sign, expr) = match expr {
         Expr::Unary { op, arg } if matches!(op.as_str(), "+" | "-") => (op.as_str(), arg.as_ref()),
@@ -129,11 +174,11 @@ fn atoms(job: &Job, s: &str) -> Vec<Expr> {
             .is_some_and(|tail| tail.starts_with(l.pack().numbers.space))
     });
     if !signed
-        && let Ok(n) = decimal::read(l, &words::normalize(l, s), job.mode, false)
+        && let Ok(n) = decimal::read_formula(l, &words::normalize(l, s), job.mode, words::Case::Nom)
         && n.sign.is_empty()
     {
         results.push(Expr::Number {
-            literal: n.canonical(),
+            literal: n.formula_literal(job.mode),
         });
     }
     if let Ok(name) = identifier::read(l, s, job.opt("pronunciation") == Some("literal"))

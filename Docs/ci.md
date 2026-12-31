@@ -10,7 +10,7 @@ The files under `.github` are ready for a future push. This delivery is local. N
 | --- | --- | --- |
 | Quality | `ubuntu-latest` | Formatting, library tests, reproducible offline formula and unit pages, CLI/HTTP/GUI in isolation, Clippy with and without default features, documentation with warnings as errors, `cargo audit --deny warnings` |
 | Build | `ubuntu-latest`, `windows-latest`, `macos-latest` | Update stable Rust, fetch locked dependencies, run native release tests, build all binaries, validate both JSON schemas and responses, create packages and upload artifacts |
-| Verify | A new hosted VM on each matching OS | Check the downloaded archives and hashes, compare schemas and catalog with the binary, run every JSON Lines example, compare CLI and HTTP results and inspect the packaged Linux GUI over AT-SPI |
+| Verify | A new hosted VM on each matching OS | Check archives, hashes and the Protobuf contract, compare schemas and catalog with the binary, run every JSON Lines example, compare CLI, authenticated HTTP, JSON-RPC and batch results and inspect the packaged Linux GUI over AT-SPI |
 | Source verification | Linux verification job | Extract the source archive in the runner's temporary directory and run the standalone library tests there |
 | Verified builds | `ubuntu-latest` | Require quality, the entire build matrix and the entire verification matrix to succeed |
 
@@ -18,7 +18,11 @@ The workflows use a read-only repository token for CI and disable persisted chec
 
 The layout checks cover the transition to two columns at 920 points, including a 924-point frame in each interface language. The notation selector measures the active font and fits its labels to the available column. A second test uses wider glyphs to cover the DejaVu Sans overflow even on machines with different system fonts.
 
-The Linux verifier checks the dependency index for AccessKit, AT-SPI and zbus 6 or later. It rejects the three [retired crates](acceptance.md#dependency-health-and-resource-limits). After checking file hashes, it starts the packaged GUI in Xvfb with a private D-Bus session and a temporary home. The [accessibility check](../scripts/check_atspi.py) reads the [AT-SPI cache](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Cache.html) until Numera, all seven task buttons, My dictionaries and JSON appear. A missing tree, early exit or timeout fails the job.
+On macOS, `scripts/ci_build.py` passes `--test-threads=1` to the Rust test harness. This reduces scheduling delays between concurrent tests on a shared runner. All tests run once, including tests that explicitly start concurrent requests. The 250 ms conversion deadline and the test harness defaults on Windows and Linux remain unchanged.
+
+The HTTP feature generates gRPC bindings from [the packaged service contract](../api/numera.proto) with `protox` during the build. No system `protoc` is needed. Native tests use temporary certificates and local sockets. The packaged server check clears inherited Numera settings and uses a fresh random bearer credential on an ephemeral loopback port.
+
+The Linux verifier checks the dependency index for AccessKit, AT-SPI and zbus 6 or later. It rejects the three [retired crates](acceptance.md#dependency-health-and-resource-limits). After checking file hashes, it starts the packaged GUI in Xvfb with a private D-Bus session and a temporary home. The [accessibility check](../scripts/check_atspi.py) reads the [AT-SPI cache](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Cache.html) until Numera, all seven task buttons, My dictionaries, JSON and Server appear. A missing tree, early exit or timeout fails the job.
 
 Once the workflows have been pushed and Actions is enabled, inspect **Actions → Build and verify**. The build summary includes OS, architecture, hosted image identifiers, tool versions and archive hashes. Use **Verified builds** as the required status check in the default branch ruleset after the first successful run. This repository setting is separate from the workflow files.
 
@@ -56,11 +60,11 @@ Use `--native` only on trusted files. Omit both execution flags to verify hashes
 
 ```sh
 # Linux x64
-python scripts/verify_package.py --native --atspi target/Numera-0.8.0-linux-x64.tar.gz target/Numera-0.8.0-source.zip
+python scripts/verify_package.py --native --atspi target/Numera-0.9.0-linux-x64.tar.gz target/Numera-0.9.0-source.zip
 # Windows x64
-python scripts/verify_package.py --native target/Numera-0.8.0-windows-x64.zip
+python scripts/verify_package.py --native target/Numera-0.9.0-windows-x64.zip
 # Apple Silicon
-python scripts/verify_package.py --native target/Numera-0.8.0-macos-arm64.tar.gz
+python scripts/verify_package.py --native target/Numera-0.9.0-macos-arm64.tar.gz
 ```
 
 Use `actionlint .github/workflows/ci.yml .github/workflows/release.yml` to check workflow syntax locally. [The Dependabot schema](https://www.schemastore.org/dependabot-2.0.json) can validate the parsed YAML. These checks do not establish that a hosted run occurred.

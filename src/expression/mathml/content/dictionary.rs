@@ -19,6 +19,21 @@ notanumber true false pi eulergamma infinity";
 pub(super) fn known(s: &str) -> bool {
     NAMES.split_ascii_whitespace().any(|name| name == s)
 }
+
+// Native operators that can also occur as ordinary function names. A
+// different number of arguments is a local call, e.g. floor(x, precision).
+pub(super) fn fixed_arity(name: &str) -> Option<usize> {
+    match name {
+        "quotient" | "rem" | "factorof" | "notprsubset" | "complex" | "polar" | "map"
+        | "suchthat" | "listMap" | "listSuchThat" | "cons" | "append" | "restriction" => Some(2),
+        "floor" | "ceiling" | "arg" | "real" | "imaginary" | "conjugate" | "sech" | "csch"
+        | "coth" | "arccosh" | "arcsinh" | "arctanh" | "arccoth" | "arcsech" | "arccsch"
+        | "arccot" | "arcsec" | "arccsc" | "card" | "ident" | "inverse" | "domain" | "codomain"
+        | "first" | "reverse" | "rest" | "transpose" => Some(1),
+        _ => None,
+    }
+}
+
 pub(super) fn operator(s: &str) -> bool {
     known(s)
         && !matches!(

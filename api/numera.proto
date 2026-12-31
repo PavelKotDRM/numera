@@ -1,0 +1,106 @@
+syntax = "proto3";
+
+package numera.v1;
+
+// Unary methods share the HTTP server, bearer metadata and conversion engine.
+service Numera {
+  rpc Convert(ConvertRequest) returns (ConvertReply);
+  rpc Units(UnitsRequest) returns (JsonDocument);
+  rpc Schema(Empty) returns (JsonDocument);
+  rpc Catalog(Empty) returns (JsonDocument);
+  rpc Health(Empty) returns (HealthReply);
+}
+
+message Empty {}
+message HealthReply {
+  string status = 1;
+  string rules_version = 2;
+}
+
+message ConvertRequest {
+  // Use text to preserve a decimal separator or trailing zeros.
+  oneof input {
+    string text = 1;
+    int64 integer = 2;
+    float f32 = 3;
+    double f64 = 4;
+  }
+  string locale = 5;
+  string kind = 6;
+  optional string direction = 7;
+  optional string form = 8;
+  optional string mode = 9;
+  optional string syntax = 10;
+  optional string ui_language = 11;
+  map<string, string> context = 12;
+  // Floating inputs use shortest unless fixed_places is present.
+  optional uint32 fixed_places = 13;
+  // Inline UTF-8 array with the same dictionary schema as /v1/convert.
+  bytes dictionaries_json = 14;
+}
+
+message ConvertReply {
+  string rules_version = 1;
+  oneof result {
+    Complete complete = 2;
+    NeedsContext needs_context = 3;
+    Failure error = 4;
+  }
+}
+message Complete {
+  string text = 1;
+  string value = 2;
+  string source = 3;
+  Notation notation = 4;
+  bytes ast_json = 5;
+  Evaluation evaluation = 6;
+  repeated Alternative alternatives = 7;
+  map<string, string> applied_context = 8;
+  repeated string rules = 9;
+}
+message Notation {
+  string latex = 1;
+  string mathml = 2;
+  string content_mathml = 3;
+  string unicode = 4;
+}
+message Evaluation {
+  bool approximate = 1;
+  bytes ast_json = 2;
+  Notation notation = 3;
+  optional string words = 4;
+}
+message Alternative {
+  string label = 1;
+  string text = 2;
+}
+message NeedsContext {
+  repeated FieldRequest fields = 1;
+  map<string, string> applied_context = 2;
+}
+message FieldRequest {
+  string field = 1;
+  string reason = 2;
+  repeated string allowed = 3;
+  repeated string examples = 4;
+}
+message Failure {
+  string code = 1;
+  string message = 2;
+  optional string field = 3;
+  repeated Candidate candidates = 4;
+}
+message Candidate {
+  string value = 1;
+  string reason = 2;
+  map<string, string> context = 3;
+}
+message UnitsRequest {
+  string locale = 1;
+  string query = 2;
+  uint64 offset = 3;
+}
+// UTF-8 object matching the corresponding discovery endpoint.
+message JsonDocument {
+  bytes json = 1;
+}

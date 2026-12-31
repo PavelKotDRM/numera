@@ -1,4 +1,4 @@
-# Mathematical notation · rules 1.7.0
+# Mathematical notation · rules 1.8.0
 
 Numera reads and writes LaTeX, Presentation MathML, [Content MathML](https://www.w3.org/TR/MathML3/chapter4.html) and linear Unicode notation. Browse the [typeset examples](examples.html) to compare these representations. [MathML Core](https://www.w3.org/TR/mathml-core/) describes mathematical notation. The similarly named [MatML](https://www.nist.gov/publications/matml-xml-information-exchange-materials-property-data) is an XML vocabulary for materials properties. Spoken forms follow the [formula dictionary](math-v1.md).
 
@@ -55,6 +55,14 @@ Matrix environments include `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`
 In a Unicode expression, use `` `x_1` `` for the single identifier whose spelling contains an underscore. Unquoted `x_1` denotes a subscript. A LaTeX `\boxed{...}` keeps the box in the preview and preserves the value used in calculations.
 
 Mathematical alphanumeric glyphs for Latin and Greek letters and digits map to ordinary letters and digits. For instance, `𝑥` and `x` share one variable. Use `\vec{x}` or `x⃗` to keep the vector annotation, and `\mathbb{R}` or `ℝ` for the real numbers. Compact fractions such as `⅓` and `⅝` are accepted in expressions and in the fraction class. A mixed number such as `2½` becomes a grouped sum in an expression and keeps its whole and fractional parts in `mixed_fraction`.
+
+Plain expression text uses `frac(a;b)` for a stacked fraction. In earlier versions `((a)/(b))` could be read back as grouped division. The slash `/` still denotes ordinary division and the separate numeric `fraction` kind is unchanged. For Russian decimal commas, use `frac(1,20;2.30)` and `root(1,20;3,5)`. The integer-degree spelling `root(3,27)` remains valid.
+
+Use `x^{x_1}` for an exponent with its own subscript. A subscript on a longer identifier can use explicit braces, as in `foo_bar_{n+1}`. The LaTeX exporter uses `\mathord{…}` to let another script attach to the whole preceding expression without adding spoken parentheses.
+
+The order of postfix operators matters. In `3!‼`, a factorial followed by a double factorial gives 48. In `3‼!`, a double factorial followed by a factorial gives 6. Write `(3!)!` to apply the single factorial twice and obtain 720.
+
+Unicode output uses `(x)⁄(2)` for a single stacked fraction. Nested fractions use `frac(1;frac(2;x²))` to avoid extra parentheses consuming the parser's depth budget. Explicit sets, intervals and vectors in Presentation MathML also count once per collection.
 
 ## User-defined LaTeX commands
 
@@ -115,7 +123,13 @@ Both representations below evaluate to `1/3`.
 </math>
 ```
 
+When a function has the name of a built-in operator with a different number of arguments, export can use an ordinary `ci` application. For example, `floor(x)` uses `<floor/>` while `floor(x,y)` uses `<ci>floor</ci>`. An explicit `<floor/>` in input still requires exactly one argument.
+
 ### Content export profiles
+
+In Russian source mode a decimal comma belongs to the individual number. A Presentation MathML number can contain `<mn>1,20</mn>` directly. Both Content profiles write `<cn type="real" class="numera-decimal-comma">1.20</cn>` so that readers expecting a decimal point still receive a valid number. Numera restores the comma from the class on import. Removing that class removes the spelling information.
+
+Inside a list, `1{,}20` explicitly marks one decimal literal in LaTeX and linear Unicode notation. In a Russian formula `f(1,20;2,30)` has two decimal arguments and `f(1,2)` has two integer arguments. An ampersand explicitly separates columns inside a LaTeX matrix. The compact square matrix syntax `[1,2;3,4]` still uses commas as column separators.
 
 The optional `context.content_profile` field applies to all ten mathematical classes. It selects the form of `notation.content_mathml` for the input formula, its computed answer and the formula recovered from a reading.
 

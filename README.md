@@ -2,7 +2,7 @@
 
 Numera reads, converts and evaluates mathematical expressions written in LaTeX, Presentation MathML, Content MathML or Unicode. It reads numbers and formulas in Russian, US English and Simplified Chinese, and recovers expressions from their written readings. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
 
-Package `0.8.0` uses rules `1.7.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
+Package `0.9.0` uses rules `1.8.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
 
 ## Open the desktop app
 
@@ -140,16 +140,31 @@ numera catalog
 
 JSON is the default output. `--plain` prints just the primary text on success. `request` and `batch` accept a filename or read stdin. A batch uses UTF-8 JSON Lines with one reply per line. The exit code is `0` for success, `3` for clarification and `2` for errors. Failed lines do not stop the rest of the batch.
 
-## HTTP
+## Server
 
-Start `numera-http`. By default it binds to `127.0.0.1:8787`. In a separate PowerShell 7 terminal, try a MathML conversion.
+Choose **Server** in the desktop app or run `numera-http gui` to configure listeners, access, TLS and limits. Nothing listens until you click **Start**. The server stays up while you use the converter. The app and CLI read the same JSON settings. See [Настройка и администрирование сервера](Docs/server-ru.md) for all settings, commands and examples.
+
+Run `numera-http` to serve immediately on `127.0.0.1:8787`. In a terminal this also opens the administration console. Enter `help` to see commands. To select a mode explicitly, use `numera-http console` for interactive control or `numera-http serve` for unattended operation. Try a conversion in another PowerShell terminal.
 
 ```powershell
 $body = '{"locale":"en-US","ui_language":"en-US","kind":"expression","input":"<math><msqrt><mi>x</mi></msqrt></math>","form":"latex"}'
 Invoke-RestMethod -Uri 'http://127.0.0.1:8787/v1/convert' -Method Post -ContentType 'application/json' -Body $body
 ```
 
-`GET /v1/schema` returns both schemas. `GET /v1/catalog` lists supported languages, forms, fields, examples and limits. `POST /v1/units` returns a searchable page of the dictionary. Binding outside loopback requires `NUMERA_TOKEN`. See the [API contract](Docs/api-v1.md) for authentication, limits, HTTP status codes and clarification retries.
+HTTP/1.1 and HTTP/2 share a port with WebSocket, JSON-RPC 2.0, JSON Lines batches and [gRPC using Protobuf](api/numera.proto). Configure `--tls-cert` and `--tls-key` for HTTPS, WSS and encrypted TCP. Use `--tls-client-ca` to require client certificates. Additional listeners support JSON Lines over TCP, Unix sockets and Windows named pipes.
+
+The following commands create a fresh local profile with bearer authentication. Store the files in a private directory. Use HTTPS for network access. Every non-loopback listener requires a token, and non-loopback TCP also requires TLS.
+
+```sh
+numera-http token access.token
+numera-http init --config numera-server.json --token-file access.token --require-token
+numera-http check --config numera-server.json
+numera-http console --config numera-server.json
+```
+
+While the server is running, try `set max_connections 32`, `diff` and `check`. Use `restart` to apply the draft or `revert` to discard the changes without closing connections. Use `save` to persist settings, `status` for the live counters and `show active` for the running configuration. The GUI has the same draft and restart behavior.
+
+For the service endpoints, authentication, limits, HTTP status codes and clarification retries, see the [API contract](Docs/api-v1.md#transports).
 
 ## Rust library
 

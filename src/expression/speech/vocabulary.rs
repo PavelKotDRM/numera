@@ -10,6 +10,8 @@ use std::{
 pub(super) enum Meaning {
     Key(&'static str),
     Run(&'static str, usize),
+    Row(usize),
+    Derivative(&'static str, usize),
     FromSet(&'static str),
     Operator(&'static str),
 }
@@ -71,8 +73,6 @@ impl Vocabulary {
                 ("vector", russian::VECTOR_GEN),
                 ("·", russian::DOT),
                 ("×", russian::CROSS),
-                ("base_log", "логарифм по основанию"),
-                ("argument", "от"),
                 ("ordinal_power", "в"),
                 ("ordinal_root", "корень"),
                 ("degree", "степени"),
@@ -94,12 +94,25 @@ impl Vocabulary {
                 ("sub", "another subscript"),
                 ("⊃", "contains set"),
                 ("°", "degrees"),
+                ("angle_arg", "of an angle of"),
                 ("fn/eulergamma", "euler mascheroni constant"),
             ]),
             _ => {}
         }
         if l == Locale::Zh {
-            terms.extend([("⊃", "包含集合"), ("+", "带正号的")]);
+            terms.extend([
+                ("⊃", "包含集合"),
+                ("+", "带正号的"),
+                ("lower", "下限"),
+                ("upper", "上限"),
+                ("integrand", "被积函数"),
+                ("body", "表达式"),
+                ("wrt", ZH_INTEGRATION_VARIABLE),
+                ("log_mid", ZH_LOG_MIDDLE),
+                ("log_end", ZH_LOG_END),
+                ("arg_end", ZH_ARGUMENT_END),
+                ("interval_end", ZH_INTERVAL_END),
+            ]);
         } else if l == Locale::Ru {
             terms.extend(
                 russian::SET_RELATIONS
@@ -134,6 +147,13 @@ impl Vocabulary {
             vocab.insert(label, Operator("operator"));
         }
         for (key, label) in terms {
+            if l == Locale::En && key == "interval_to" {
+                // "to" is already the upper-bound marker.
+                continue;
+            }
+            if l == Locale::En && lex::function(key) {
+                vocab.insert(&format!("{label} of"), Key(key));
+            }
             if let Some(mark) = numeric_prime(l, key) {
                 vocab.insert(mark, Key(key));
             }
@@ -149,9 +169,30 @@ impl Vocabulary {
             );
             if l == Locale::Ru {
                 use words::Case::*;
+                if matches!(key, "=" | "!=" | "≈") {
+                    vocab.insert(&format!("{label} {}", russian::ANGLE_DAT), Key(key));
+                    vocab.insert(&format!("{label} выражению"), Key(key));
+                }
+                if let Some(case) = russian::case(key) {
+                    vocab.insert(
+                        &format!("{label} {}", russian::number_intro(case)),
+                        Key(key),
+                    );
+                }
                 for case in [Gen, Dat, Ins, Prep] {
                     if let Some(label) = russian::domain(key, case) {
                         vocab.insert(&label, Key(key));
+                        if key == "interval" {
+                            for suffix in ["от", "от числа"] {
+                                vocab.insert(&format!("{label} {suffix}"), Key("interval_from"));
+                                if case == Gen {
+                                    vocab.insert(
+                                        &format!("из {label} {suffix}"),
+                                        FromSet("interval_from"),
+                                    );
+                                }
+                            }
+                        }
                         if case == Gen {
                             vocab.insert(&format!("из {label}"), FromSet(key));
                         }
@@ -165,8 +206,30 @@ impl Vocabulary {
             }
         }
         if !m.terms.is_empty() {
+            for n in 1..=limits::NODES {
+                if let Ok(heading) = row_heading(l, n) {
+                    vocab.insert(&heading, Row(n));
+                }
+            }
+            if matches!(l, Locale::En | Locale::Zh) {
+                for kind in ["derivative", "partial"] {
+                    for n in 2..=limits::DEPTH {
+                        if let Ok(label) = derivative_heading(l, kind, n) {
+                            vocab.insert(&label, Derivative(kind, n));
+                        }
+                    }
+                }
+            }
             for (key, count, label) in repetitions::labels(l) {
                 vocab.insert(&label, Run(key, count));
+                if l == Locale::Ru
+                    && let Some(case) = russian::case(key)
+                {
+                    vocab.insert(
+                        &format!("{label} {}", russian::number_intro(case)),
+                        Run(key, count),
+                    );
+                }
             }
         }
         // Prefer a named function over an identically pronounced symbol
@@ -207,6 +270,17 @@ impl Vocabulary {
 
     pub(super) fn find(&self, text: &str) -> Option<(Meaning, usize)> {
         self.matches(text).find_map(|(meaning, tail)| {
+            // In "of function application (...)" the word "function"
+            // belongs to the argument. Reserve the older "of function"
+            // derivative marker for cases without a named operator here.
+            if matches!(meaning, Key("of"))
+                && let Some(after_of) = text.strip_prefix("of ")
+                && self
+                    .matches(after_of)
+                    .any(|(m, _)| matches!(m, Key(key) if key.starts_with("fn/")))
+            {
+                return None;
+            }
             if let Key(key) = meaning
                 && let Some(name) = key.strip_prefix("fn/")
                 && !named_constant(name)
