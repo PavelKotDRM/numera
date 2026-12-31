@@ -60,11 +60,11 @@ Use `--native` only on trusted files. Omit both execution flags to verify hashes
 
 ```sh
 # Linux x64
-python scripts/verify_package.py --native --atspi target/Numera-0.9.0-linux-x64.tar.gz target/Numera-0.9.0-source.zip
+python scripts/verify_package.py --native --atspi target/Numera-0.9.1-linux-x64.tar.gz target/Numera-0.9.1-source.zip
 # Windows x64
-python scripts/verify_package.py --native target/Numera-0.9.0-windows-x64.zip
+python scripts/verify_package.py --native target/Numera-0.9.1-windows-x64.zip
 # Apple Silicon
-python scripts/verify_package.py --native target/Numera-0.9.0-macos-arm64.tar.gz
+python scripts/verify_package.py --native target/Numera-0.9.1-macos-arm64.tar.gz
 ```
 
 Use `actionlint .github/workflows/ci.yml .github/workflows/release.yml` to check workflow syntax locally. [The Dependabot schema](https://www.schemastore.org/dependabot-2.0.json) can validate the parsed YAML. These checks do not establish that a hosted run occurred.

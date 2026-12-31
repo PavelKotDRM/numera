@@ -1,6 +1,6 @@
 # Numera working catalog 1.4
 
-Revision of December 31, 2026 for rule set `1.8.0`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
+Revision of December 31, 2026 for rule set `1.8.1`. This catalog defines the scope for review. Approval and release are pending. See the [source register](sources-v1.md), [formula dictionary](math-v1.md) and [notation guide](notation-v1.md).
 
 ## Reading the matrix
 

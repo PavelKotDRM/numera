@@ -112,6 +112,18 @@ fn command(job: &Job, word: &str, tail: &mut &str) -> Res<Token> {
         w if function(w) => Function(word.into()),
         "operatorname" | "mathrm" | "mathit" | "mathsf" | "mathcal" | "mathtt" | "mathfrak"
         | "mathscr" | "textrm" | "mbox" => {
+            // A math alphabet can wrap the whole indexed expression. Let
+            // the parser handle the group, including nested braces. An
+            // escaped underscore still belongs to the identifier.
+            if job.kind == Kind::Expression
+                && !matches!(word, "operatorname" | "textrm" | "mbox")
+                && let Some(group) = tail.trim_start().strip_prefix('{')
+                && let Some((body, _)) = group.split_once('}')
+                && body.contains('_')
+                && !body.contains(r"\_")
+            {
+                return Ok(MathOrd);
+            }
             let body = if word == "operatorname" {
                 if let Some(after) = tail.strip_prefix('*') {
                     *tail = after
@@ -271,8 +283,10 @@ fn braced<'a>(tail: &mut &'a str) -> Res<&'a str> {
 
 pub(super) fn script_start(name: &str) -> Option<usize> {
     let (head, rest) = name.split_once('_')?;
-    (head.len() == 1 || rest.is_empty() || matches!(head, "lim" | "log" | "sin" | "cos" | "tan"))
-        .then_some(head.len())
+    (head.len() == 1
+        || rest.bytes().all(|c| c.is_ascii_digit())
+        || matches!(head, "lim" | "log" | "sin" | "cos" | "tan"))
+    .then_some(head.len())
 }
 
 pub(super) fn reserved(name: &str) -> bool {

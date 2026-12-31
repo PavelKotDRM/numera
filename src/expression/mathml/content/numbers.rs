@@ -108,8 +108,7 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                     && base == 10
                     && self.job.mode == Mode::Source
                     && self.job.lang.pack().numbers.comma.is_some()
-                    && n.attribute("class")
-                        .is_some_and(|s| s.split_ascii_whitespace().any(|v| v == DECIMAL_COMMA))
+                    && marked(n, DECIMAL_COMMA)
                 {
                     let atom = match &mut value {
                         Expr::Unary { arg, .. } => arg.as_mut(),

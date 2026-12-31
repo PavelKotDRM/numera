@@ -1,5 +1,15 @@
 # Numera changelog
 
+## 0.9.1 · December 31, 2026 · local working build
+
+Rule set `1.8.1` keeps the distinction between an explicit function and its mathematical shorthand in Content MathML.
+
+- Restored all 159 named call cases across Russian, English and Simplified Chinese. Standard and Strict Content preserve operator references, explicit application, collection constructors and subscripts through export and re-import.
+- Rendered `x_2` as `x₂` in plain and Unicode formula output. Added compact readings for simple subscripts and explicit boundaries for compound indices. Earlier readings with an end marker are still accepted.
+- Recognized inline subscripts in sentences and grouped LaTeX math alphabets. Escaped underscores remain part of a name. Evaluation accepts equivalent indexed variable spellings.
+- Moved the `x_2` desktop example to the formula editor and added a one-click shortcut from the identifier editor. The literal name example now uses `user_id`.
+- Added checks for subscript positions in the desktop preview, nested calls, decimal indices, Strict moment parameters and imported XML without Numera classes.
+
 ## 0.9.0 · December 31, 2026 · local working build
 
 Rule set `1.8.0` preserves the decimal separator of each number in a Russian formula in source mode. [Server configuration and administration](Docs/server-ru.md) are available in Russian, English and Simplified Chinese.

@@ -23,9 +23,13 @@ pub(super) fn marked(class: &str, name: &str, args: &str) -> String {
 }
 
 pub(super) fn operator(name: &str) -> String {
+    symbol_id(name).map_or_else(|| ci(name), |(cd, key)| sym(cd, key))
+}
+
+pub(super) fn symbol_id(name: &str) -> Option<(&'static str, &str)> {
     // Use the reader's dictionary for symbols with identical MathML and
     // OpenMath names. Keep aliases and alternate dictionaries import-only.
-    let (cd, key) = match name {
+    Some(match name {
         "negate" => ("arith1", "unary_minus"),
         "rem" => ("integer1", "remainder"),
         "factorof" => ("integer1", "factorof"),
@@ -66,7 +70,7 @@ pub(super) fn operator(name: &str) -> String {
         "listMap" => ("list1", "map"),
         "listSuchThat" => ("list1", "suchthat"),
         _ => {
-            let Some(cd) = [
+            let cd = [
                 "arith1",
                 "integer1",
                 "nums1",
@@ -92,13 +96,10 @@ pub(super) fn operator(name: &str) -> String {
                 "numera",
             ]
             .into_iter()
-            .find(|cd| dictionary::named(cd, name) == Some(name)) else {
-                return ci(name);
-            };
+            .find(|cd| dictionary::named(cd, name) == Some(name))?;
             (cd, name)
         }
-    };
-    sym(cd, key)
+    })
 }
 
 fn bind(op: &str, vars: &str, body: &str) -> String {
@@ -300,20 +301,28 @@ fn strict_symbol(args: &[Expr]) -> Option<String> {
     }
 }
 
-fn moment(mut args: &[Expr]) -> String {
-    let mut degree = cn("1");
-    let mut about = cn("0");
-    while let Some((q, tail)) = args.split_first() {
-        if let Some([d]) = application(q, "degree") {
-            degree = write(d);
-        } else if let Some([a]) = application(q, "momentabout") {
-            about = write(a);
-        } else {
-            break;
-        }
-        args = tail;
+pub(super) fn moment(degree: Option<&Expr>, about: Option<&Expr>, samples: &[Expr]) -> String {
+    // Strict moments require both parameters. Remember which were supplied
+    // by the writer, including when a user explicitly entered 1 or 0.
+    let mut defaults = Vec::new();
+    let degree = degree.map(write).unwrap_or_else(|| {
+        defaults.push(DEFAULT_DEGREE);
+        cn("1")
+    });
+    let about = about.map(write).unwrap_or_else(|| {
+        defaults.push(DEFAULT_ABOUT);
+        cn("0")
+    });
+    let body = degree + &about + &many(samples);
+    if defaults.is_empty() {
+        apply("moment", &body)
+    } else {
+        format!(
+            r#"<apply class="{}">{}{body}</apply>"#,
+            defaults.join(" "),
+            operator("moment")
+        )
     }
-    apply("moment", &(degree + &about + &many(args)))
 }
 
 // Content qualifiers describe a binding context. The strict syntax uses
@@ -441,8 +450,7 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
             }
         }
         ("operator", [Text { text }])
-            if dictionary::operator(text)
-                || matches!(text.as_str(), "above" | "below" | "both_sides" | "null") =>
+            if matches!(text.as_str(), "above" | "below" | "both_sides" | "null") =>
         {
             operator(text)
         }
@@ -504,7 +512,6 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
             | "list" | "multiset",
             _,
         ) => apply(key, &many(args)),
-        ("moment", _) => moment(args),
         ("min" | "max", [_, _, ..]) => marked("arguments", key, &apply("set", &many(args))),
         ("grad" | "curl" | "laplacian" | "divergence", [_, _, ..]) => {
             let (body, params) = args.split_last().unwrap();

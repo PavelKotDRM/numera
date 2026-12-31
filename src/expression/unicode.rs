@@ -87,6 +87,18 @@ pub(super) fn superscript(n: &str) -> Option<String> {
         .collect()
 }
 
+pub(super) fn subscript(s: &str) -> Option<String> {
+    s.chars()
+        .map(|c| {
+            symbols::translate(
+                if c == '−' { '-' } else { c },
+                symbols::PLAIN,
+                symbols::SUBSCRIPTS,
+            )
+        })
+        .collect()
+}
+
 fn script(e: &Expr, sup: bool) -> String {
     let s = render_in(e, !sup);
     if sup {
@@ -109,12 +121,9 @@ fn script(e: &Expr, sup: bool) -> String {
         format!("^{{{s}}}")
     } else {
         if (matches!(e, Expr::Number { .. } | Expr::Identifier { .. })
+            || matches!(e, Expr::Unary { op, arg } if matches!(op.as_str(), "+" | "-") && matches!(**arg, Expr::Number { .. }))
             || matches!(e,Expr::Binary{op,left,right} if matches!(op.as_str(),"="|"+"|"-") && matches!(**left,Expr::Identifier{..}) && matches!(**right,Expr::Number{..})))
-            && let Some(x) = s
-                .replace('−', "-")
-                .chars()
-                .map(|c| symbols::translate(c, symbols::PLAIN, symbols::SUBSCRIPTS))
-                .collect::<Option<String>>()
+            && let Some(x) = subscript(&s)
         {
             return x;
         }

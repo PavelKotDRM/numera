@@ -286,9 +286,15 @@ fn canonical(expr: &Expr) -> String {
         {
             let a = canonical(base);
             let i = canonical(index);
-            // The lexer treats aBc_2 as a single name but aBc_{2} as a
-            // subscript. A quoted name such as `x_1` is already delimited.
-            if matches!(&**base, Expr::Identifier { name } if name.is_ascii() && name.len() > 1) {
+            // Text output is also displayed on reverse conversion. Use
+            // lower glyphs when the entire index is representable.
+            if let Some(lower) = unicode::subscript(&i) {
+                format!("{a}{lower}")
+            } else if i.contains(',') {
+                // A comma inside braces would otherwise start a second index.
+                unicode::render(expr)
+            } else if matches!(&**base, Expr::Identifier { name } if name.is_ascii() && name.len() > 1)
+            {
                 format!("{a}_{{{i}}}")
             } else {
                 format!("{a}_{i}")
@@ -296,6 +302,24 @@ fn canonical(expr: &Expr) -> String {
         }
         _ => unicode::render(expr),
     }
+}
+
+pub(crate) fn subscript_char(c: char) -> bool {
+    symbols::SUBSCRIPTS.contains(c)
+}
+
+#[cfg(feature = "gui")]
+pub(crate) fn index_spelling(input: &str) -> bool {
+    let s = input.trim();
+    let Some((head, index)) = s.split_once('_') else {
+        return false;
+    };
+    !head.is_empty()
+        && !head.ends_with('\\')
+        && !index.is_empty()
+        && (lex::script_start(s).is_some()
+            || head.trim_end().chars().count() == 1
+            || index.trim_start().starts_with('{'))
 }
 
 pub(crate) fn inline_reading(job: &Job, s: &str) -> Res<String> {

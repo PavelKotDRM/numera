@@ -108,7 +108,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Unit => "ninety kilometers per hour",
             Code => "zero zero seven",
             Text | Marking => unreachable!("forward only"),
-            Identifier => "ex two",
+            Identifier => "you ess ee ar underscore eye dee",
             Expression => "Ex plus two.",
         };
     }
@@ -129,7 +129,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
         Code => "007",
         Text => "α=30°",
         Marking => "VP14-12M2",
-        Identifier => "x_2",
+        Identifier => "user_id",
         Expression => r"\frac{x^{2}+1}{2}",
     }
 }

@@ -424,6 +424,97 @@ fn quick_examples_and_navigation_fit_all_three_interfaces() {
 }
 
 #[test]
+fn subscript_example_and_identifier_action_open_a_formula_without_losing_the_name() {
+    for (ui, locale) in [
+        (UiLanguage::RuRu, Locale::Ru),
+        (UiLanguage::EnUs, Locale::En),
+        (UiLanguage::ZhCn, Locale::Zh),
+    ] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let mut q = Request::new("x_2", locale, Kind::Identifier);
+        q.ui_language = Some(ui);
+        q.syntax = Some(Syntax::Latex);
+        q.context.insert("pronunciation".into(), "letters".into());
+        let mut app = Desktop::new(q.clone());
+        let examples = app.quick_examples();
+        let mut indexed = examples.iter().filter(|q| q.input == Input::from("x_2"));
+        let sample = indexed.next().unwrap();
+        assert!(indexed.next().is_none());
+        assert_eq!(sample.kind, Kind::Expression);
+        assert_eq!(sample.syntax, Some(Syntax::Latex));
+        let Ok(Outcome::Complete(want)) = convert(sample) else {
+            panic!("{sample:?}");
+        };
+        assert_eq!(want.value, "x₂");
+        click(&ctx, &mut app, ui.open_as_subscript());
+        assert_eq!(app.request.kind, Kind::Expression);
+        assert_eq!(app.request.input, q.input);
+        assert_eq!(app.request.context, q.context);
+        assert_eq!(app.request.syntax, q.syntax);
+        assert!(matches!(&app.result, Ok(Outcome::Complete(output))
+            if output.ast == want.ast && output.text == want.text));
+        app.goto_kind(Kind::Identifier);
+        assert_eq!(app.request, q);
+        for literal in ["user_id", r"\mathrm{x\_2}"] {
+            app.request.input = literal.into();
+            app.refresh();
+            let view = frame(&ctx, &mut app, 1110., vec![]);
+            assert!(has_label(&view, ui.open_as_subscript()).is_none());
+        }
+        let name = examples
+            .iter()
+            .find(|q| q.kind == Kind::Identifier)
+            .unwrap();
+        assert_eq!(name.input, Input::from("user_id"));
+        assert!(matches!(convert(name), Ok(Outcome::Complete(out))
+            if out.text == labels::example(Kind::Identifier, locale, Direction::Parse)));
+    }
+}
+
+#[test]
+fn subscript_preview_and_notation_switch_keep_the_index_below_the_base() {
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    for (input, plain) in [("x_2", "x₂"), ("x_{2}^{3}", "x₂³"), ("x^3_2", "x₂³")] {
+        let mut req = Request::new(input, Locale::Ru, Kind::Expression);
+        req.syntax = Some(Syntax::Latex);
+        let mut app = Desktop::new(req);
+        for syntax in [
+            Syntax::Latex,
+            Syntax::Unicode,
+            Syntax::ContentMathml,
+            Syntax::Mathml,
+            Syntax::Text,
+        ] {
+            app.switch_syntax(syntax);
+            let Ok(Outcome::Complete(output)) = &app.result else {
+                panic!("{input} → {syntax:?}");
+            };
+            if syntax == Syntax::Unicode {
+                assert_eq!(app.request.input, Input::from(plain));
+            }
+            let mut out = ctx.run_ui(RawInput::default(), |ui| {
+                preview::show(ui, Kind::Expression, output, false);
+            });
+            out.textures_delta.clear();
+            let x = has_label(&out, "x").unwrap();
+            let lower = has_label(&out, "2").unwrap();
+            assert!(lower.x > x.x && lower.y > x.y, "{syntax:?} {x:?} {lower:?}");
+            if input.contains('3') {
+                let upper = has_label(&out, "3").unwrap();
+                assert!(upper.x > x.x && upper.y < x.y, "{syntax:?} {x:?} {upper:?}");
+            }
+        }
+        app.switch_syntax(Syntax::Latex);
+        assert_eq!(app.request.input, Input::from(input));
+        app.change_direction(Direction::Parse);
+        app.switch_syntax(Syntax::Unicode);
+        assert!(matches!(&app.result, Ok(Outcome::Complete(output)) if output.text == plain));
+    }
+}
+
+#[test]
 fn numeric_example_glyphs_fit_their_clip_rect() {
     let ctx = egui::Context::default();
     theme::install(&ctx);

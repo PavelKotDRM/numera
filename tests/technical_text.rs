@@ -545,6 +545,68 @@ fn ordinary_text_is_independent_of_model_rules() {
 }
 
 #[test]
+fn inline_indices_are_read_without_consuming_names_or_neighboring_punctuation() {
+    for (s, expected) in [
+        ("x_2", "Икс с индексом два"),
+        ("x_{2}.", "Икс с индексом два."),
+        ("x₂=4.", "Икс с индексом два равен четырём."),
+        ("x_-2.", "Икс с индексом минус два."),
+        (
+            "x_2,50=8.",
+            "Икс с индексом две целых пятьдесят сотых равен восьми.",
+        ),
+        ("x_2.50.", "Икс с индексом два точка пять ноль."),
+        ("x_2=1 с.", "Икс с индексом два составляет одну секунду."),
+        ("x₂=20°.", "Икс с индексом два равен двадцати градусам."),
+        ("α_2=30°.", "Альфа с индексом два равна тридцати градусам."),
+        (
+            "Угол α_2 = 30° 15′.",
+            "Угол альфа с индексом два равен тридцати градусам пятнадцати угловым минутам.",
+        ),
+        (
+            "f_2(x,y).",
+            "Эф с индексом два, открывается скобка, икс, далее игрек, закрывается скобка.",
+        ),
+        (
+            "Вычтем x_2 из y_3.",
+            "Вычтем икс с индексом два из игрек с индексом три.",
+        ),
+        (
+            "x_{2}^{3} + y_3.",
+            "Икс с индексом два в кубе плюс игрек с индексом три.",
+        ),
+        (
+            "Здесь x₂, а там x_3.",
+            "Здесь икс с индексом два, а там икс с индексом три.",
+        ),
+        ("Файл x_2.txt, код item_2.", "Файл x_2.txt, код item_2."),
+        ("Файл x_2.50.txt.", "Файл x_2.50.txt."),
+        ("x_2_tag и abc_2", "x_2_tag и abc_2"),
+    ] {
+        let a = run(&Request::new(s, Locale::Ru, Kind::Text));
+        assert_eq!(a.text, expected, "{s}");
+        assert_eq!(a.value, s);
+    }
+    assert_eq!(
+        read("Use x_2 and x_1.", Locale::En),
+        "Use ex subscript two and ex subscript one."
+    );
+    assert_eq!(read("第x_2项。", Locale::Zh), "第艾克斯下标二项。");
+    assert_eq!(
+        read("x_2.50.", Locale::En),
+        "Ex subscript two point five zero."
+    );
+    assert_eq!(
+        read("x_2=20°.", Locale::En),
+        "Ex subscript two equals twenty degrees."
+    );
+    assert_eq!(
+        read("f_2(x)。", Locale::Zh),
+        "艾弗下标二左括号艾克斯右括号。"
+    );
+}
+
+#[test]
 fn equations_in_prose_share_the_sentence_punctuation() {
     for (s, w) in [
         ("x+2=5.", "Икс плюс два равно пять."),

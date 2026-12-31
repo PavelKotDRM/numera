@@ -283,7 +283,13 @@ impl<'a> Speaker<'a> {
             return Ok(());
         }
         if l == Locale::Ru && matches!(op, "=" | "!=" | "≈") {
-            let c = match left {
+            // The index distinguishes a variable without changing the
+            // grammatical gender of its name (x₂ равен, α₂ равна).
+            let mut subject = left;
+            while let Expr::Subscript { base, .. } = subject {
+                subject = base;
+            }
+            let c = match subject {
                 Expr::Identifier { name } if name.chars().count() == 1 => {
                     name.chars().next().unwrap()
                 }
@@ -670,15 +676,18 @@ impl<'a> Speaker<'a> {
                 } else {
                     self.visit(base)?;
                 }
-                self.word(
-                    if l == Locale::En && matches!(base.as_ref(), Expr::Subscript { .. }) {
-                        "another subscript"
-                    } else {
-                        word("sub")?
-                    },
-                );
+                let compact = simple_value(index);
+                self.word(if !compact {
+                    word("sub_expr")?
+                } else if l == Locale::En && matches!(base.as_ref(), Expr::Subscript { .. }) {
+                    "another subscript"
+                } else {
+                    word("sub")?
+                });
                 self.visit(index)?;
-                self.mark("end_sub", word("end_sub")?);
+                if !compact {
+                    self.mark("end_sub", word("end_sub")?);
+                }
             }
             Expr::Postfix { op, .. }
                 if op == "°"

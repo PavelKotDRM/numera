@@ -298,6 +298,7 @@ to_words = В слова
 from_words = Из слов
 examples = Примеры
 formula_examples = Все формулы
+open_as_subscript = Открыть как формулу с индексом
 gallery_title = Примеры формул
 gallery_calculus = Анализ
 gallery_ops = Операторы

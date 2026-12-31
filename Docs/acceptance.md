@@ -1,4 +1,34 @@
-# Verification of Numera 0.9.0
+# Verification of Numera 0.9.1
+
+December 31, 2026 · rule set `1.8.1` · Rust 1.101.0.
+
+## Content MathML and indices
+
+- The [original cases](../tests/fixtures/content_named_calls.tsv) cover 53 spellings in Russian, English and Simplified Chinese. All 159 recovered the same expression tree, value, reading and notation after XML export and import for each Content profile and each of the `source` and `value` modes. Parsing the spoken form also produced the expected XML. [Reader and writer tests](../tests/content_mathml.rs) cover edited XML, unknown dictionaries, ordinary unmarked operators, local calls and explicit arguments.
+- The [LaTeX tests](../tests/notation.rs) cover `x_2`, `x_{2}`, math alphabets, compound indices and escaped underscores. The [desktop tests](../src/gui/tests.rs) measure the positions of the base, subscript and exponent in egui frames, switch between five representations and exercise the shortcut from a literal identifier in each UI language. The [Russian examples](math-ru.md#как-ввести-нижний-индекс) are checked in both directions.
+- All [83 decimal comma examples](../tests/fixtures/formula_decimal_commas.tsv) kept the original number literals in speech and all five written representations. Decimal indices also preserve the distinction between `x_{1{,}20}` and `x_{1,20}`.
+- Two supplementary CLI runs produced 23,830 and 38,979 readable formulas. Every reading recovered its original tree. Re-importing plain text, LaTeX, Unicode, Presentation MathML and Content MathML gave 314,045 matching trees. Additional combinations of indices, operators, function heads and constructors gave 55,657 and 106,281 successful re-imports across spoken and written formats. These figures count successful input parses and exclude rejected inputs.
+- The [schema check](../scripts/validate_mathml.ps1) passed for 2,428 exports and 60 displayed formulas using the [W3C MathML 3 schemas](https://www.w3.org/Math/XMLSchema/mathml3/).
+
+## Local checks
+
+| Check | Result |
+| --- | --- |
+| Windows x64 | 268 tests passed in both debug and static CRT release builds, including 29 GUI tests. The release run used `PROPTEST_CASES=20000`. |
+| Technical text | All 15 tests passed in 40 fresh serial processes and 40 fresh parallel processes on Windows, for 1,200 successful checks. |
+| Core library | 210 tests passed with no default features in release mode. The packaged source was also extracted and tested independently. |
+| Linux x64 | 265 tests passed in Ubuntu 24.04 with `PROPTEST_CASES=1024`. The isolated run also checked the CLI examples, token and socket permissions, and socket cleanup on shutdown. |
+| Cross-platform output | All 4,102 JSON Lines responses for 586 inputs matched byte for byte between Windows and Linux. Each input was rendered, recovered from speech and re-imported from five written formats. |
+| macOS ARM64 | Cross-compilation checks passed for all targets and features. The local run did not execute a macOS binary or a hosted workflow. |
+| Server | Authenticated JSON Lines and JSON-RPC batches matched the CLI on 348 source requests and 342 XML imports per route. A separate gRPC client recovered 12 indexed and named expressions over HTTP/2 with TLS. HTTPS checks covered TLS 1.2 and 1.3. |
+| API schemas | The Draft 2020-12 validator accepted 771 valid requests, rejected 38 invalid requests and checked 809 replies. |
+| Project checks | Formatting, Clippy with warnings denied, separate CLI, GUI and HTTP builds, rustdoc, both generated galleries, 7 Python tests and all 2,125 named character references passed. |
+
+The distinction between two spellings of a native operator depends on the [class attributes](notation-v1.md#content-export-profiles) in newly generated XML. Old or edited XML without that distinction follows the ordinary Content interpretation.
+
+---
+
+# Archived verification of Numera 0.9.0
 
 December 31, 2026 · rule set `1.8.0` · Rust 1.101.0.
 

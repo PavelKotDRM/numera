@@ -1,6 +1,6 @@
 # Numera API v1
 
-Rules `1.8.0` are included in local build `0.9.0`. See `src/api.rs` for the shared types. Each conversion is independent. A batch groups several requests on the same transport. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
+Rules `1.8.1` are included in local build `0.9.1`. See `src/api.rs` for the shared types. Each conversion is independent. A batch groups several requests on the same transport. Run `numera schema` or call `GET /v1/schema` to obtain the independent Draft 2020-12 JSON Schema documents under `request` and `response`. Pass the selected document to a validator. Binary packages also include `api/request.schema.json` and `api/response.schema.json`.
 
 ## Request
 
@@ -177,7 +177,7 @@ The current rules return a list of required fields.
     }
   ],
   "applied_context": {},
-  "rules_version": "1.8.0"
+  "rules_version": "1.8.1"
 }
 ```
 
@@ -196,7 +196,7 @@ Ask for the values identified by `fields[].field`. An empty `allowed` list accep
   "alternatives": [],
   "applied_context": {"case":"dative","gender":"masculine"},
   "rules": ["ru-RU.ordinal.mixed","mode.source"],
-  "rules_version": "1.8.0"
+  "rules_version": "1.8.1"
 }
 ```
 

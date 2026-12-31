@@ -29,6 +29,12 @@ impl Desktop {
         if section == Section::Codes && q.locale.pack().regional.is_some() {
             examples.push(self.phone_request());
         }
+        if section == Section::Mathematics && q.direction == Direction::Render {
+            let mut item = Request::new("x_2", q.locale, Expression);
+            item.ui_language = q.ui_language;
+            item.syntax = Some(Syntax::Latex);
+            examples.push(item);
+        }
         if q.direction == Direction::Parse || q.locale.pack().regional.is_none() {
             return examples;
         }

@@ -29,7 +29,9 @@ pub(super) fn fixed_arity(name: &str) -> Option<usize> {
         "floor" | "ceiling" | "arg" | "real" | "imaginary" | "conjugate" | "sech" | "csch"
         | "coth" | "arccosh" | "arcsinh" | "arctanh" | "arccoth" | "arcsech" | "arccsch"
         | "arccot" | "arcsec" | "arccsc" | "card" | "ident" | "inverse" | "domain" | "codomain"
-        | "first" | "reverse" | "rest" | "transpose" => Some(1),
+        | "first" | "reverse" | "rest" | "transpose" | "determinant" | "factorial" | "not" => {
+            Some(1)
+        }
         _ => None,
     }
 }
@@ -124,6 +126,17 @@ pub(super) const INFIX: &[(&str, &str)] = &[
 ];
 pub(super) fn infix(name: &str) -> Option<&'static str> {
     INFIX.iter().find(|p| p.0 == name).map(|p| p.1)
+}
+
+// Called only for members of INFIX. The operators with a neutral element
+// also accept zero or one argument in imported Content MathML.
+pub(super) fn infix_arity(name: &str, arity: usize) -> bool {
+    match name {
+        "plus" | "times" | "and" | "or" | "union" | "intersect" => true,
+        "minus" => matches!(arity, 1 | 2),
+        "subset" | "prsubset" | "eq" | "lt" | "gt" | "geq" | "leq" => arity >= 2,
+        _ => arity == 2,
+    }
 }
 
 pub(super) fn resolve<'a, 'b>(n: Xml<'a, 'b>) -> Option<&'a str> {

@@ -151,6 +151,11 @@ fn names(input: &str) -> Option<Vec<String>> {
     Some(list)
 }
 
+// A binding has one lookup key whether it was written x₂, x_2 or x_{2}.
+fn index_key(name: &str, index: &Expr) -> String {
+    format!("{name}_{}", canonical(index))
+}
+
 fn definition_key(job: &mut Job, raw: &str) -> Res<String> {
     if identifier::validate(raw).is_ok() && !lex::reserved(raw) {
         return Ok(raw.to_owned());
@@ -159,10 +164,10 @@ fn definition_key(job: &mut Job, raw: &str) -> Res<String> {
     match &node {
         Expr::Identifier { name } => Ok(name.clone()),
         Expr::Subscript { base, index }
-            if matches!(**base, Expr::Identifier { .. })
+            if let Expr::Identifier { name } = &**base
                 && matches!(**index, Expr::Number { .. } | Expr::Identifier { .. }) =>
         {
-            Ok(canonical(&node))
+            Ok(index_key(name, index))
         }
         _ => Err(bad_binding()),
     }

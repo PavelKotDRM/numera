@@ -86,6 +86,7 @@ terms! {
     "choose"=>"выбрать","choose","选";
     "end_binom"=>"конец коэффициента","end coefficient","系数结束";
     "sub"=>"с индексом","subscript","下标";
+    "sub_expr"=>"со сложным индексом","with subscript expression","下标表达式";
     "end_sub"=>"конец индекса","end subscript","下标结束";
     "vec"=>"вектор","vector","向量";
     "arrow_vector"=>"стрелка над вектором с координатами","arrow over the vector with components","上方带箭头的向量坐标";

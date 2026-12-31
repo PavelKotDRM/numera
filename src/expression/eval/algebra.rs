@@ -277,7 +277,7 @@ impl Value {
 impl Engine<'_> {
     pub(super) fn index(&mut self, base: &Expr, index: &Expr) -> Res<Value> {
         if let Expr::Identifier { name } = base {
-            let index_name = format!("{name}_{}", canonical(index));
+            let index_name = index_key(name, index);
             if self.defs.contains_key(&index_name) {
                 return self.id(&index_name);
             }

@@ -1,4 +1,4 @@
-# Mathematical notation · rules 1.8.0
+# Mathematical notation · rules 1.8.1
 
 Numera reads and writes LaTeX, Presentation MathML, [Content MathML](https://www.w3.org/TR/MathML3/chapter4.html) and linear Unicode notation. Browse the [typeset examples](examples.html) to compare these representations. [MathML Core](https://www.w3.org/TR/mathml-core/) describes mathematical notation. The similarly named [MatML](https://www.nist.gov/publications/matml-xml-information-exchange-materials-property-data) is an XML vocabulary for materials properties. Spoken forms follow the [formula dictionary](math-v1.md).
 
@@ -52,7 +52,9 @@ For complex bounds and operands, use `_{…}`, `^{…}` and `{…}` even in Unic
 
 Matrix environments include `matrix`, `pmatrix`, `bmatrix`, `Bmatrix`, `vmatrix`, `Vmatrix`, `cases` and `aligned`. The reader also accepts common `array` column specifications and `\left\{ … \right.`. The renderer preserves delimiter style, rows and cell order. Technical identifiers can use `\mathrm{ABC\_01}`. Use `\operatorname{abs}(x)` or vertical bars for absolute value.
 
-In a Unicode expression, use `` `x_1` `` for the single identifier whose spelling contains an underscore. Unquoted `x_1` denotes a subscript. A LaTeX `\boxed{...}` keeps the box in the preview and preserves the value used in calculations.
+In an expression, `x_2`, `x_{2}` and `\mathrm{x_2}` produce `x₂` in Unicode and plain output. The LaTeX export is `x_{2}`. A numeric suffix on a longer name also works, as in `CO_2`. The preview places the index under the baseline even when Unicode lacks the corresponding glyphs. In that case the Unicode output keeps a braced index. Write `x_{1{,}20}` for one decimal index in a Russian formula and `x_{1,20}` for a pair of integers.
+
+Use `` `x_2` `` in plain or Unicode expressions, or `\mathrm{x\_2}` in LaTeX, for the single identifier whose spelling contains an underscore. A LaTeX `\boxed{...}` keeps the box in the preview and preserves the value used in calculations.
 
 Mathematical alphanumeric glyphs for Latin and Greek letters and digits map to ordinary letters and digits. For instance, `𝑥` and `x` share one variable. Use `\vec{x}` or `x⃗` to keep the vector annotation, and `\mathbb{R}` or `ℝ` for the real numbers. Compact fractions such as `⅓` and `⅝` are accepted in expressions and in the fraction class. A mixed number such as `2½` becomes a grouped sum in an expression and keeps its whole and fractional parts in `mixed_fraction`.
 
@@ -126,6 +128,18 @@ Both representations below evaluate to `1/3`.
 When a function has the name of a built-in operator with a different number of arguments, export can use an ordinary `ci` application. For example, `floor(x)` uses `<floor/>` while `floor(x,y)` uses `<ci>floor</ci>`. An explicit `<floor/>` in input still requires exactly one argument.
 
 ### Content export profiles
+
+Different input trees sometimes use the same Content operator. For instance, `x₂` and `selector(x;2)` both use `selector`. Numera marks the explicit call with `class="numera-call"`. Its operands remain ordinary MathML children, so editing the second operand changes the recovered index. The [named call fixture](../tests/fixtures/content_named_calls.tsv) covers 53 spellings in three languages and both profiles.
+
+| Class on the exported element | What it preserves |
+| --- | --- |
+| `numera-call` | A named operation such as `transpose(x)`, `grad(x)` or `plus(a;b)` |
+| `numera-operator` | An operator used as an object, as in `operator("grad")` |
+| `numera-apply` | Explicit application, including an indexed or primed function such as `apply(f₂;x)` |
+| `numera-builder` | A collection or restricted lambda written with an explicit constructor |
+| `numera-default-degree`, `numera-default-about` | An omitted degree of 1 or origin of 0 supplied by the Strict writer for `moment` |
+
+Keep the class attributes when exchanging files. Removing a marker leaves the ordinary Content interpretation. For example, an unmarked `selector` with one index imports as a subscript. Local names that do not fit the native argument list use `ci`. The reader derives the tree from the XML elements, dictionary and arguments. These markers carry no copy of the input formula.
 
 In Russian source mode a decimal comma belongs to the individual number. A Presentation MathML number can contain `<mn>1,20</mn>` directly. Both Content profiles write `<cn type="real" class="numera-decimal-comma">1.20</cn>` so that readers expecting a decimal point still receive a valid number. Numera restores the comma from the class on import. Removing that class removes the spelling information.
 

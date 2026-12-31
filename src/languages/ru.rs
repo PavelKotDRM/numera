@@ -158,7 +158,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Unit => "девяносто километров в час",
             Code => "ноль ноль семь",
             Text | Marking => unreachable!("forward only"),
-            Identifier => "икс два",
+            Identifier => "у эс е эр подчёркивание и дэ",
             Expression => "Икс плюс два.",
         };
     }
@@ -179,7 +179,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
         Code => "007",
         Text => "α=30°",
         Marking => "ВП14-12М2",
-        Identifier => "x_2",
+        Identifier => "user_id",
         Expression => r"\frac{x^{2}+1}{2}",
     }
 }

@@ -160,7 +160,23 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
         };
         let strict = tag(op) == "csymbol";
         let quals = items.iter().any(|v| bind::qualifier(tag(*v)));
+        // An explicit apply treats the head as an expression in its own
+        // right. Decoding it as a native call first would discard e.g.
+        // operator("grad") or turn apply(f_2; x) into f₂(x).
+        if tag(n) == "apply" && marked(n, EXPLICIT_APPLY) && !quals {
+            let mut args = Vec::with_capacity(items.len() + 1);
+            args.push(self.read(operator)?);
+            args.extend(self.read_many(items)?);
+            return Ok(call("apply", args));
+        }
         if let Some(name) = name {
+            if tag(n) == "apply"
+                && !quals
+                && marked(n, NAMED_CALL)
+                && let Some(alias) = named_call(name, items.len())
+            {
+                return Ok(call(alias, self.read_many(items)?));
+            }
             if name == "partialdiff" && !quals && items.len() == 2 {
                 let args = self.read_many(items)?;
                 return self.strict(name, &args)?.ok_or_else(invalid);
@@ -276,6 +292,21 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
         // Validate the operands before restoring their abbreviated spelling.
         if strict {
             match (name, n.attribute("class"), args.as_slice()) {
+                ("moment", _, [degree, about, samples @ ..]) if !samples.is_empty() => {
+                    let mut parts = Vec::with_capacity(args.len());
+                    if !marked(n, DEFAULT_DEGREE)
+                        || !matches!(degree, Expr::Number { literal } if literal == "1")
+                    {
+                        parts.push(call("degree", vec![degree.clone()]));
+                    }
+                    if !marked(n, DEFAULT_ABOUT)
+                        || !matches!(about, Expr::Number { literal } if literal == "0")
+                    {
+                        parts.push(call("momentabout", vec![about.clone()]));
+                    }
+                    parts.extend_from_slice(samples);
+                    return Ok(call("moment", parts));
+                }
                 ("ident", Some("numera-group"), [x]) => return Ok(group(x.clone())),
                 ("ident", Some("numera-boxed"), [_]) => return Ok(call("boxed", args)),
                 ("root", Some("numera-sqrt"), [x, Expr::Number { literal }]) if literal == "2" => {
@@ -373,41 +404,18 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
             });
         }
         if let Some(sign) = dictionary::infix(name) {
-            if args.len() < 2 {
-                if matches!(
-                    name,
-                    "plus" | "times" | "and" | "or" | "union" | "intersect"
-                ) {
-                    return Ok(args.into_iter().next().unwrap_or_else(|| match name {
-                        "plus" => num(0),
-                        "times" => num(1),
-                        "and" => symbol("⊤"),
-                        "or" => symbol("⊥"),
-                        "union" => symbol("∅"),
-                        _ => id("universalSet"),
-                    }));
-                }
+            if !dictionary::infix_arity(name, args.len()) {
                 return Err(invalid());
             }
-            if args.len() > 2
-                && !matches!(
-                    name,
-                    "plus"
-                        | "times"
-                        | "and"
-                        | "or"
-                        | "union"
-                        | "intersect"
-                        | "subset"
-                        | "prsubset"
-                        | "eq"
-                        | "lt"
-                        | "gt"
-                        | "geq"
-                        | "leq"
-                )
-            {
-                return Err(invalid());
+            if args.len() < 2 {
+                return Ok(args.into_iter().next().unwrap_or_else(|| match name {
+                    "plus" => num(0),
+                    "times" => num(1),
+                    "and" => symbol("⊤"),
+                    "or" => symbol("⊥"),
+                    "union" => symbol("∅"),
+                    _ => id("universalSet"),
+                }));
             }
             if args.len() > limits::DEPTH {
                 return Err(Fault::limit("depth"));
@@ -804,14 +812,6 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                 if application(f, "lambda").is_some_and(|args| args.len() > 1) =>
             {
                 call(name, application(f, "lambda").unwrap().to_vec())
-            }
-            ("moment", [degree, about, samples @ ..]) if !samples.is_empty() => {
-                let mut args = vec![
-                    call("degree", vec![degree.clone()]),
-                    call("momentabout", vec![about.clone()]),
-                ];
-                args.extend_from_slice(samples);
-                call("moment", args)
             }
             ("diff", [f]) => post("′", postfix_base(f.clone())),
             ("nthdiff", [Expr::Number { literal }, f]) => {

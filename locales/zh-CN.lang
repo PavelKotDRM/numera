@@ -298,6 +298,7 @@ to_words = 转为文字
 from_words = 解析文字
 examples = 示例
 formula_examples = 全部公式
+open_as_subscript = 作为带下标的公式打开
 gallery_title = 公式示例
 gallery_calculus = 微积分
 gallery_ops = 运算符

@@ -1,4 +1,4 @@
-# Formulas and identifiers · rules 1.8.0
+# Formulas and identifiers · rules 1.8.1
 
 LaTeX, Unicode, Presentation MathML, Content MathML and controlled readings in three languages share a typed expression tree. This dictionary covers the mathematical notation accepted by Numera. [Notation](notation-v1.md) explains interchange and [Evaluation](evaluation.md) describes the supported calculations and their domains. The [macro expander](notation-v1.md#user-defined-latex-commands) handles declarations locally. File access and external commands are disabled. The [example gallery](examples.html) uses the same formula trees as the desktop app.
 
@@ -32,7 +32,9 @@ From lowest to highest, the grammar binds implications, logical disjunction and 
 | ∇, ∇·, ∇×, ∇² | `\nabla`, with `\cdot`, `\times`, `^2` | градиент, дивергенция, ротор, лапласиан | gradient, divergence, curl, Laplacian | 梯度, 散度, 旋度, 拉普拉斯算子 |
 | !, !! | `!`, `!!` | факториал, двойной факториал | factorial, double factorial | 阶乘, 双阶乘 |
 | binom(n;k) | `\binom{n}{k}` | биномиальный коэффициент | binomial coefficient | 二项式系数 |
-| x₁, v⃗ | `x_{1}`, `\vec{v}` | с индексом, вектор | subscript, vector | 下标, 向量 |
+| x₂ | `x_2`, `x_{2}` | Икс с индексом два. | Ex subscript two. | 艾克斯下标二。 |
+| xᵢ₊₁ | `x_{i+1}` | со сложным индексом … конец индекса | with subscript expression … end subscript | 下标表达式 … 下标结束 |
+| v⃗ | `\vec{v}` | вектор | vector | 向量 |
 
 ## Reading and recovering formulas
 
@@ -59,6 +61,8 @@ Additional vocabulary includes `cot sec csc exp sinh cosh tanh arcsin arccos arc
 Use explicit multiplication for maximum clarity. Numeric coefficients such as `2x`, adjacent groups such as `(x+1)(x-1)` and separate single-letter factors such as `x y` are accepted. A function name followed by parentheses denotes application. Concatenations of two or three Cartesian coordinates such as `xy` and `xyz` in calculus input denote products. Otherwise a run of Latin letters is a single identifier. Use a decimal point inside lists. In `root(3,27)` the comma always separates the degree from the radicand.
 
 ## Identifiers
+
+In expressions, `x_2`, `x_{2}` and `x₂` have the same lookup key. The subscript attaches to the base in both `x_2^3` and `x^3_2`. Group an index with braces when it contains a calculation. The reading closes a compound index explicitly. The reverse reader also accepts earlier phrases such as “Ex subscript two, end subscript.” The `identifier` kind keeps a literal underscore.
 
 Use a Latin letter followed by Latin letters, ASCII digits or `_`, or a single Greek letter. The dictionary covers all 24 upper- and lowercase Greek letters and the variants ϵ, ϑ, ϰ, ϖ, ϱ, ς and ϕ. For example, `\Gamma`, `\omega`, `\vartheta` and `\varphi` select Γ, ω, ϑ and ϕ. The expression grammar reserves `sqrt`, `root`, `sin`, `cos`, `tan`, `log`, `ln` and `abs` for functions. The `identifier` class reads them as names. Use `pronunciation=literal` to retain the literal spelling. Letter-by-letter readings mark uppercase with “заглавная”, “capital” or “大写” and underscores with “подчёркивание”, “underscore” or “下划线”. Multi-letter names have spaces between elements. A single letter uses its mathematical name. Digits are read individually.
 

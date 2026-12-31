@@ -381,9 +381,11 @@ impl<'a> Reader<'a> {
             return self.emit(job.dictionary_reading(entry), used, false);
         }
         if (greek(c) || c == '\\' || c.is_ascii_alphabetic())
-            && let Some((mut phrase, used)) = angle::read(job, before, s)?
+            && let Some((mut phrase, used, indexed)) = angle::read(job, before, s)?
         {
-            if !c.is_ascii_alphabetic() && self.sentence_initial(true) {
+            // A bare Latin designator keeps its case. Indexed variables
+            // are spoken as words and follow normal sentence capitalization.
+            if (indexed || !c.is_ascii_alphabetic()) && self.sentence_initial(true) {
                 words::capitalize_at(&mut phrase, 0);
             }
             return self.emit(&phrase, used, true);

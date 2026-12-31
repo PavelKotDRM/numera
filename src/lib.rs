@@ -50,7 +50,7 @@ use languages::Family;
 pub use languages::Locale;
 pub use measure::{UnitInfo, search_units, unit_page, units};
 
-pub const RULES_VERSION: &str = "1.8.0";
+pub const RULES_VERSION: &str = "1.8.1";
 
 /// Run either direction through the common request contract.
 pub fn convert(request: &Request) -> Result<Outcome, Error> {

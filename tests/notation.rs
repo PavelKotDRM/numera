@@ -75,6 +75,111 @@ fn same_tree_speech_and_serialization() {
 }
 
 #[test]
+fn latex_subscripts_are_lowered_in_text_and_recovered_from_words() {
+    for (locale, words, legacy) in [
+        (
+            Locale::Ru,
+            "Икс с индексом два.",
+            "Икс с индексом два, конец индекса.",
+        ),
+        (
+            Locale::En,
+            "Ex subscript two.",
+            "Ex subscript two, end subscript.",
+        ),
+        (Locale::Zh, "艾克斯下标二。", "艾克斯下标二，下标结束。"),
+    ] {
+        let expected = run(&formula("x₂", locale));
+        for input in [
+            "x_2",
+            "x_{2}",
+            "x _ 2",
+            "$x_2$",
+            r"\(x_2\)",
+            r"\mathrm{x}_2",
+            r"\mathrm{x_2}",
+            r"\mathit{x_{2}}",
+        ] {
+            let mut q = formula(input, locale);
+            q.syntax = Some(Syntax::Latex);
+            let a = run(&q);
+            assert_eq!(a.source, input);
+            assert_eq!(a.value, "x₂");
+            assert_eq!(a.text, words);
+            assert_eq!(a.ast, expected.ast);
+            let n = a.notation.unwrap();
+            assert_eq!(n.latex, "x_{2}");
+            assert_eq!(n.unicode, "x₂");
+            assert!(n.mathml.contains("<msub><mi>x</mi><mn>2</mn></msub>"));
+            assert!(n.content_mathml.contains("<selector/>"));
+            for (syntax, value) in [
+                (Some(Syntax::Latex), n.latex),
+                (Some(Syntax::ContentMathml), n.content_mathml),
+                (Some(Syntax::Mathml), n.mathml),
+                (Some(Syntax::Unicode), n.unicode),
+                (Some(Syntax::Text), a.value.clone()),
+                (None, a.value),
+            ] {
+                for phrase in [words, legacy] {
+                    let mut read = formula(phrase, locale);
+                    read.syntax = syntax;
+                    read.direction = Direction::Parse;
+                    let b = run(&read);
+                    assert_eq!(b.text, value, "{phrase} → {syntax:?}");
+                    assert_eq!(b.ast, expected.ast);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn lower_indices_keep_scope_and_distinguish_escaped_names() {
+    for (input, plain) in [
+        ("x_02", "x₀₂"),
+        ("x_{-2}", "x₋₂"),
+        ("a_{ij}", "aᵢⱼ"),
+        ("x_{i+1}", "xᵢ₊₁"),
+        (r"\mathsf{x_{i+1}}", "xᵢ₊₁"),
+        ("x_{1}₂", "x₁_{2}"),
+        ("CO_2", "CO₂"),
+        ("CO_{2}", "CO₂"),
+        (r"\alpha_2", "α₂"),
+        ("x_2^2", "x₂^2"),
+        ("x^{2}_2", "x₂^2"),
+        ("x_2+3", "x₂+3"),
+        ("x_2=4", "x₂=4"),
+    ] {
+        for &l in Locale::ALL {
+            let a = run(&formula(input, l));
+            assert_eq!(a.value, plain, "{input}");
+            let mut read = formula(&a.text, l);
+            read.direction = Direction::Parse;
+            assert_eq!(run(&read).ast, a.ast, "{input} → {}", a.text);
+            assert_eq!(run(&formula(plain, l)).ast, a.ast);
+        }
+    }
+    let variable = run(&formula("x_2", Locale::Ru));
+    let literal = run(&formula(r"\mathrm{x\_2}", Locale::Ru));
+    assert_ne!(variable.ast, literal.ast);
+    assert_eq!(literal.value, "`x_2`");
+    assert_eq!(run(&formula(&literal.value, Locale::Ru)).ast, literal.ast);
+    for input in ["AA_{1{,}20}", "CO_{1{,}20}^3", "x_1,20"] {
+        let a = run(&formula(input, Locale::Ru));
+        assert!(a.value.contains("1{,}20"), "{input} → {}", a.value);
+        assert_eq!(run(&formula(&a.value, Locale::Ru)).ast, a.ast);
+    }
+    assert_eq!(
+        run(&formula("x_2=4", Locale::Ru)).text,
+        "Икс с индексом два равен четырём."
+    );
+    assert_eq!(
+        run(&formula("α_2=1", Locale::Ru)).text,
+        "Альфа с индексом два равна одному."
+    );
+}
+
+#[test]
 fn postfix_chains_and_superscripts_preserve_distinct_operators() {
     for &locale in Locale::ALL {
         for source in [

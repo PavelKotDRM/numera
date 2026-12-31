@@ -283,6 +283,7 @@ def verify(path, native, atspi=False):
                      "src/http/grpc.rs", "src/http/channels.rs", "src/http/calls.rs", "src/http/local.rs",
                      "src/http/config.rs", "tests/server.rs", "tests/server_cli.rs", "scripts/test_ci_build.py",
                      "tests/fixtures/formula_decimal_commas.tsv",
+                     "tests/fixtures/content_named_calls.tsv",
                      "tests/fixtures/spoken_eval.tsv", "src/expression/eval/presentation.rs",
                      "tests/fixtures/content.tsv", "tests/content_mathml.rs", "tests/macros.rs",
                      "tests/strict_export.rs", "src/expression/mathml/content/write/strict.rs",

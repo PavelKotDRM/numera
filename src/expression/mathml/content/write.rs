@@ -67,6 +67,95 @@ fn constant(s: &str) -> Option<&'static str> {
 fn write(e: &Expr) -> String {
     render::<false>(e)
 }
+
+fn is_qualifier(e: &Expr) -> bool {
+    matches!(e, Expr::Apply { function, .. }
+        if matches!(&**function, Expr::Identifier { name } if bind::qualifier(name)))
+}
+
+// Keep native Content operators for other readers. The class distinguishes
+// an explicit function from e.g. a subscript exported with the same selector.
+fn named_application<const STRICT: bool>(name: &str, args: &[Expr]) -> Option<String> {
+    let many = |items: &[Expr]| items.iter().map(render::<STRICT>).collect::<String>();
+    let local = || app(&ci(name), &many(args));
+    if name == "moment" {
+        let mut samples = args;
+        let mut parameter = |key| {
+            let (q, tail) = samples.split_first()?;
+            let [value] = application(q, key)? else {
+                return None;
+            };
+            samples = tail;
+            Some(value)
+        };
+        let degree = parameter("degree");
+        let about = parameter("momentabout");
+        if samples.is_empty() || samples.iter().any(is_qualifier) {
+            return Some(local());
+        }
+        return STRICT.then(|| strict::moment(degree, about, samples));
+    }
+    if name != "apply" && args.iter().any(is_qualifier) {
+        // A qualifier in a local call is data. The separate binder and
+        // builder forms below own the actual XML qualifier positions.
+        return dictionary::operator(name).then(local);
+    }
+    if dictionary::fixed_arity(name).is_some_and(|n| n != args.len())
+        || (dictionary::infix(name).is_some() && !dictionary::infix_arity(name, args.len()))
+        || (name == "selector" && args.len() < 2)
+        || (name == "image" && args.len() > 2)
+    {
+        return Some(local());
+    }
+    let op = match (name, args) {
+        // Qualified binders, integrals and derivatives have their own AST
+        // forms. An ordinary call with the same name is a local function.
+        ("int" | "diff" | "partialdiff" | "limit" | "sum" | "product" | "forall" | "exists", _) => {
+            return Some(local());
+        }
+        ("grad" | "curl" | "laplacian" | "divergence", [params @ .., _])
+            if params.iter().any(|e| !matches!(e, Expr::Identifier { .. })) =>
+        {
+            return Some(local());
+        }
+        ("operator", [Expr::Text { text }]) if dictionary::operator(text) => {
+            if !STRICT {
+                return Some(format!(r#"<{text} class="{OPERATOR_REF}"/>"#));
+            }
+            if let Some((cd, key)) = strict::symbol_id(text)
+                && dictionary::named(cd, key) == Some(text.as_str())
+            {
+                return Some(format!(
+                    r#"<csymbol cd="{cd}" class="{OPERATOR_REF}">{}</csymbol>"#,
+                    xml(key)
+                ));
+            }
+            return Some(app(&ci(name), &cs(text)));
+        }
+        ("apply", [head, tail @ ..]) => {
+            let op = match head {
+                Expr::Identifier { name } => ci(name),
+                _ => render::<STRICT>(head),
+            };
+            return Some(format!(
+                r#"<apply class="{EXPLICIT_APPLY}">{op}{}</apply>"#,
+                many(tail)
+            ));
+        }
+        ("integralOver", _) if !STRICT => "int",
+        ("derivativeOf", _) if !STRICT => "diff",
+        _ => name,
+    };
+    if named_call(op, args.len()) == Some(name) {
+        return Some(format!(
+            r#"<apply class="{NAMED_CALL}">{}{}</apply>"#,
+            operator::<STRICT>(op),
+            many(args)
+        ));
+    }
+    None
+}
+
 fn render<const STRICT: bool>(e: &Expr) -> String {
     use Expr::*;
     let write = render::<STRICT>;
@@ -75,14 +164,9 @@ fn render<const STRICT: bool>(e: &Expr) -> String {
     let op_xml = operator::<STRICT>;
     if let Apply { function, args } = e
         && let Identifier { name } = function.as_ref()
-        && (dictionary::fixed_arity(name).is_some_and(|n| n != args.len())
-            || (matches!(name.as_str(), "selector" | "subset" | "prsubset") && args.len() < 2))
-        && !args.iter().any(|e| {
-            matches!(e, Apply { function, .. }
-            if matches!(&**function, Identifier { name } if bind::qualifier(name)))
-        })
+        && let Some(xml) = named_application::<STRICT>(name, args)
     {
-        return app(&ci(name), &many(args));
+        return xml;
     }
     if STRICT && let Some(s) = strict::special(e) {
         return s;
@@ -555,9 +639,6 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
                 return elem("ci", &args.iter().map(token_part).collect::<String>());
             }
             ("boxed", [value]) => return strict::marked("boxed", "ident", &write(value)),
-            ("operator", [Text { text }]) if dictionary::operator(text) => {
-                return format!("<{text}/>");
-            }
             ("bytes", [Text { text }]) => return elem("cbytes", &xml(text)),
             ("typedNumber", [Text { text: kind }, Number { literal: base }, parts @ ..])
                 if !parts.is_empty()
@@ -646,7 +727,12 @@ fn application_xml(f: &Expr, args: &[Expr]) -> String {
                     "matrixRow" | "rowBuilder" => "matrixrow",
                     other => other.strip_suffix("Builder").unwrap(),
                 };
-                return elem(tag, &args.iter().map(qualifier).collect::<String>());
+                let body = args.iter().map(qualifier).collect::<String>();
+                return if key == "matrixRow" {
+                    elem(tag, &body)
+                } else {
+                    format!(r#"<{tag} class="{BUILDER}">{body}</{tag}>"#)
+                };
             }
             ("over", [Text { text }, rest @ ..]) if dictionary::operator(text) => {
                 return apply(text, &rest.iter().map(qualifier).collect::<String>());

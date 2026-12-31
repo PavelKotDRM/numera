@@ -298,6 +298,7 @@ to_words = To words
 from_words = From words
 examples = Examples
 formula_examples = All formulas
+open_as_subscript = Open as a formula with a subscript
 gallery_title = Formula examples
 gallery_calculus = Calculus
 gallery_ops = Operators

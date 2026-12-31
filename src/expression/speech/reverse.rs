@@ -144,6 +144,7 @@ fn tokenize(job: &Job, text: &str) -> Res<Vec<Piece>> {
 struct Reader<'a> {
     words: &'a [Piece],
     lang: Locale,
+    legacy_indices: bool,
 }
 
 impl Reader<'_> {
@@ -389,7 +390,12 @@ impl Reader<'_> {
                 "end_grouped" => out.extend([Right, Right]),
                 "frac_end" | "end_diff" | "end_cases" | "end_table" => return Err(invalid()),
                 "fraction" | "binom" => out.extend(self.pair(key, depth)?),
-                "sub" => out.extend([Sub, Brace]),
+                "sub" if !self.legacy_indices => {
+                    out.extend([Sub, Brace]);
+                    self.signed_atom(&mut out)?;
+                    out.push(EndBrace);
+                }
+                "sub" | "sub_expr" => out.extend([Sub, Brace]),
                 "end_sub" => out.push(EndBrace),
                 "set" => out.push(SetOpen),
                 "end_set" => out.push(SetClose),
@@ -547,6 +553,10 @@ pub(super) fn parse(job: &mut Job, text: &str) -> Res<Expr> {
     let mut reader = Reader {
         words: &pieces,
         lang: job.lang,
+        // Earlier readings closed every subscript. A current reading
+        // with a closing cue always contains an explicit composite opener.
+        legacy_indices: pieces.iter().any(|p| matches!(p, Piece::Key("end_sub")))
+            && !pieces.iter().any(|p| matches!(p, Piece::Key("sub_expr"))),
     };
     let mut tokens = reader.sequence(&[], 1)?;
     tokens.push(End);

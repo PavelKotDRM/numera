@@ -2,7 +2,7 @@
 
 Numera reads, converts and evaluates mathematical expressions written in LaTeX, Presentation MathML, Content MathML or Unicode. It reads numbers and formulas in Russian, US English and Simplified Chinese, and recovers expressions from their written readings. The desktop app, Rust library, CLI and HTTP service share one conversion engine. The desktop app works offline.
 
-Package `0.9.0` uses rules `1.8.0`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
+Package `0.9.1` uses rules `1.8.1`. See the [working catalog](Docs/catalog-v1.md), [notation guide](Docs/notation-v1.md), [calculation examples](Docs/evaluation.md) or [краткое руководство на русском](Docs/math-ru.md).
 
 ## Open the desktop app
 
@@ -32,6 +32,8 @@ The **JSON** editor accepts complete requests, including `f32` and `f64` values.
 The reading language controls how to interpret separators. When switching languages, the app preserves the value of a valid numeric field. Russian `1,234` in **Decimal** becomes `1.234` in English. English `1,234` in **Integer** becomes `1 234` in Russian. Switching back restores the original spelling. Prose and formula source keep their own punctuation. Each draft also remembers language-specific grammar such as the gender and case of a Russian ordinal.
 
 ## Measurements and technical text
+
+In **Formula**, `x_2` displays as `x₂` and reads as “Ex subscript two.” LaTeX output uses `x_{2}`. The **Identifier** kind keeps literal underscores in names such as `user_id`. If you type `x_2` there, choose **Open as a formula with a subscript** to switch modes. See the [subscript examples](Docs/math-ru.md#как-ввести-нижний-индекс) and [Content MathML export profiles](Docs/notation-v1.md#content-export-profiles).
 
 **Text** also reads short equations in a sentence. For longer expressions, mark the boundaries with `$…$` or `\(…\)`. For example, `Use $x+2$.` becomes “Use ex plus two.” The sentence keeps its original punctuation.
 

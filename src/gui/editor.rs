@@ -441,7 +441,19 @@ impl Desktop {
                     p.muted,
                 ));
             }
-            if matches!(
+            if q.kind == Kind::Identifier
+                && !reverse
+                && !xml
+                && matches!(&q.input, Input::Text(s) if crate::expression::index_spelling(s))
+            {
+                if link(ui, crate::tr().open_as_subscript()) {
+                    let mut next = q.clone();
+                    next.kind = Kind::Expression;
+                    self.open_request(next);
+                    ui.ctx().request_repaint();
+                    return;
+                }
+            } else if matches!(
                 q.kind,
                 Kind::Date | Kind::Time | Kind::Identifier | Kind::Ordinal
             ) {

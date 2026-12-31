@@ -153,7 +153,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
             Unit => "九十千米每小时",
             Code => "零零七",
             Text | Marking => unreachable!("forward only"),
-            Identifier => "艾克斯 二",
+            Identifier => "优 艾丝 伊 阿尔 下划线 艾 迪",
             Expression => "艾克斯加二。",
         };
     }
@@ -174,7 +174,7 @@ fn example(kind: Kind, direction: Direction) -> Word {
         Code => "007",
         Text => "α=30°",
         Marking => "VP14-12M2",
-        Identifier => "x_2",
+        Identifier => "user_id",
         Expression => r"\frac{x^{2}+1}{2}",
     }
 }

@@ -187,10 +187,42 @@ fn notation_guide_examples() {
 }
 
 #[test]
+fn russian_guide_subscripts() {
+    let guide = include_str!("../Docs/math-ru.md");
+    let section = guide
+        .split_once("## Как ввести нижний индекс")
+        .unwrap()
+        .1
+        .split("## ")
+        .next()
+        .unwrap();
+    let mut count = 0;
+    for row in section.lines().filter(|s| s.starts_with("| `")) {
+        let fields = row.split('|').collect::<Vec<_>>();
+        let input = inline_code(fields[1]).next().unwrap();
+        let unicode = inline_code(fields[2]).next().unwrap();
+        let mut q = Request::new(input, Locale::Ru, Kind::Expression);
+        q.syntax = Some(Syntax::Latex);
+        let rendered = outcome(&q);
+        assert_eq!(rendered.text, fields[3].trim(), "{input}");
+        assert_eq!(rendered.notation.unwrap().unicode, unicode, "{input}");
+        q.input = rendered.text.into();
+        q.direction = Direction::Parse;
+        q.syntax = Some(Syntax::Unicode);
+        let recovered = outcome(&q);
+        assert_eq!(recovered.ast, rendered.ast, "{input}");
+        assert_eq!(recovered.text, unicode, "{input}");
+        count += 1;
+    }
+    assert_eq!(count, 5);
+}
+
+#[test]
 fn russian_guide_examples() {
     let guide = include_str!("../Docs/math-ru.md");
     let rows = guide
         .lines()
+        .skip_while(|line| !line.starts_with("## Примеры для редактора"))
         .take_while(|line| !line.starts_with("## Один интеграл"))
         .filter(|s| s.starts_with('|'))
         .skip(2);

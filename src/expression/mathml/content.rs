@@ -18,6 +18,39 @@ type Xml<'a, 'b> = Node<'a, 'b>;
 // Use an ordinary styling class to retain spelling while the numeric
 // token itself stays a locale-independent Content MathML real.
 const DECIMAL_COMMA: &str = "numera-decimal-comma";
+// A class records a choice of spelling, never an expression or a function
+// name. The ordinary MathML element and its children remain authoritative.
+const NAMED_CALL: &str = "numera-call";
+const EXPLICIT_APPLY: &str = "numera-apply";
+const OPERATOR_REF: &str = "numera-operator";
+const BUILDER: &str = "numera-builder";
+const DEFAULT_DEGREE: &str = "numera-default-degree";
+const DEFAULT_ABOUT: &str = "numera-default-about";
+
+fn marked(n: Xml<'_, '_>, class: &str) -> bool {
+    n.attribute("class")
+        .is_some_and(|s| s.split_ascii_whitespace().any(|v| v == class))
+}
+
+// Only these native operators have a named spelling as well as an
+// abbreviated tree. Keep the arity check shared by the reader and writer.
+fn named_call(op: &str, arity: usize) -> Option<&str> {
+    match (op, arity) {
+        ("selector", 2..) => Some(op),
+        (
+            "transpose" | "grad" | "divergence" | "curl" | "laplacian" | "determinant"
+            | "factorial" | "not",
+            1,
+        ) => Some(op),
+        ("int", 1) => Some("integralOver"),
+        ("diff", 1) => Some("derivativeOf"),
+        (_, 1..) if dictionary::infix(op).is_some() && dictionary::infix_arity(op, arity) => {
+            Some(op)
+        }
+        _ => None,
+    }
+}
+
 fn tag<'a, 'b>(n: Xml<'a, 'b>) -> &'b str {
     n.tag_name().name()
 }
@@ -308,6 +341,9 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
             "apply" | "bind" | "reln" => self.apply(n, &items),
             "fn" => self.read(one(n)?),
             "declare" => Ok(call("declare", self.read_many(&items)?)),
+            "lambda" if marked(n, BUILDER) && !items.iter().any(|&v| bind::qualifier(tag(v))) => {
+                Ok(call("restrictedLambda", self.read_many(&items)?))
+            }
             "lambda" => self.binding("lambda", &items),
             "piecewise" => self.piecewise(&items),
             "interval" => {
@@ -324,12 +360,14 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
                 })
             }
             "vector" | "list" | "set" | "matrix" | "matrixrow" => {
-                if items.iter().any(|&v| {
-                    matches!(
-                        tag(v),
-                        "bvar" | "condition" | "domainofapplication" | "lowlimit" | "uplimit"
-                    )
-                }) {
+                if marked(n, BUILDER)
+                    || items.iter().any(|&v| {
+                        matches!(
+                            tag(v),
+                            "bvar" | "condition" | "domainofapplication" | "lowlimit" | "uplimit"
+                        )
+                    })
+                {
                     return self.binding(name, &items);
                 }
                 if name == "matrix" && !items.is_empty() {
@@ -399,6 +437,9 @@ impl<'a, 'b> Decoder<'_, 'a, 'b> {
             }
             _ => {
                 let op = dictionary::resolve(n).ok_or_else(invalid)?;
+                if marked(n, OPERATOR_REF) && dictionary::operator(op) {
+                    return Ok(call("operator", vec![string(op)]));
+                }
                 if let Some(s) = dictionary::constant(op) {
                     return Ok(match s {
                         "π" | "e" | "eulergamma" | "NaN" => id(s),

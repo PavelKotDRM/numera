@@ -36,12 +36,29 @@ fn degree_unit(l: Locale, suffix: &str) -> Option<(measure::Unit, usize)> {
     measure::in_text(l, suffix).filter(|(u, _)| is_angle(u))
 }
 
-pub(super) fn head(s: &str) -> Option<(char, &'static str, &str)> {
+pub(super) struct Head<'a> {
+    variable: char,
+    indexed: Option<&'a str>,
+    relation: &'static str,
+    rest: &'a str,
+}
+
+pub(super) fn head(s: &str) -> Option<Head<'_>> {
     let (c, tail) = variable(s)?;
     if !greek(c) && !c.is_ascii_alphabetic() {
         return None;
     }
-    let start = tail.trim_start_matches(spaces);
+    let mut start = tail.trim_start_matches(spaces);
+    let indexed = if start.starts_with('_') || start.starts_with(crate::expression::subscript_char)
+    {
+        let len = formula::script_len(start, true)?;
+        start = &start[len..];
+        let name = &s[..s.len() - start.len()];
+        start = start.trim_start_matches(spaces);
+        Some(name)
+    } else {
+        None
+    };
     [
         ("=", "="),
         ("＝", "="),
@@ -51,14 +68,23 @@ pub(super) fn head(s: &str) -> Option<(char, &'static str, &str)> {
     ]
     .iter()
     .find_map(|&(sign, op)| {
-        start
-            .strip_prefix(sign)
-            .map(|t| (c, op, t.trim_start_matches(spaces)))
+        start.strip_prefix(sign).map(|t| Head {
+            variable: c,
+            indexed,
+            relation: op,
+            rest: t.trim_start_matches(spaces),
+        })
     })
 }
 
-pub(super) fn read(job: &Job, before: &str, s: &str) -> Res<Option<(String, usize)>> {
-    let Some((c, op, rest)) = head(s) else {
+pub(super) fn read(job: &Job, before: &str, s: &str) -> Res<Option<(String, usize, bool)>> {
+    let Some(Head {
+        variable: c,
+        indexed,
+        relation: op,
+        rest,
+    }) = head(s)
+    else {
         return Ok(None);
     };
     let l = job.lang;
@@ -68,7 +94,14 @@ pub(super) fn read(job: &Job, before: &str, s: &str) -> Res<Option<(String, usiz
     let Some((mut unit, used)) = degree_unit(l, &rest[size..]) else {
         return Ok(None);
     };
-    let label = identifier::letter_name(l, c).map_or_else(|| c.to_string(), str::to_owned);
+    let label = if let Some(name) = indexed {
+        let Ok(label) = crate::expression::inline_reading(job, name) else {
+            return Ok(None);
+        };
+        label
+    } else {
+        identifier::letter_name(l, c).map_or_else(|| c.to_string(), str::to_owned)
+    };
     let masculine = l == Locale::Ru
         && before
             .split_whitespace()
@@ -108,5 +141,5 @@ pub(super) fn read(job: &Job, before: &str, s: &str) -> Res<Option<(String, usiz
         unit = part;
         tail = &next[end + size..];
     }
-    Ok(Some((result, s.len() - tail.len())))
+    Ok(Some((result, s.len() - tail.len(), indexed.is_some())))
 }

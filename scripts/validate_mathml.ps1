@@ -58,6 +58,20 @@ $cases = @(
     foreach ($row in $examples) {
         @{ input = $row.formula; kind = 'expression'; locale = 'ru-RU'; mode = 'source' }
     }
+    $calls = Join-Path $root 'tests/fixtures/content_named_calls.tsv'
+    $aliases = @(Import-Csv -Encoding utf8 -Delimiter ([char]9) -LiteralPath $calls)
+    if ($aliases.Count -ne 53) { throw 'Incomplete Content MathML fixture' }
+    foreach ($row in $aliases) {
+        foreach ($lang in 'ru-RU', 'en-US', 'zh-CN') {
+            @{ input = $row.formula; kind = 'expression'; locale = $lang; mode = 'source' }
+        }
+    }
+    foreach ($src in 'x_2', 'x_{i+1}^2', 'x_{i,j}', 'CO_2', 'x_{k_{i}}',
+             'apply(f_2;grad(x_2))', 'apply(operator("plus");x_1;x_2)', 'x_{transpose(x)}',
+             'plus(x_1;y_2;z_3)', 'moment(x_2)', 'moment(degree(1);x_2)', 'grad(x_2;x_2^2)',
+             'moment(momentabout(0);x_2)', 'int(bvar(x);x^2)', 'selector(x;degree(2))') {
+        @{ input = $src; kind = 'expression'; locale = 'ru-RU'; mode = 'source' }
+    }
     foreach ($src in 'x=1,20+2.30', '3!‼', 'x→∞⁺', 'x^{x_1}', 'floor(x,y)', 'frac(1;frac(2;x²))') {
         @{ input = $src; kind = 'expression'; locale = 'ru-RU'; mode = 'source' }
     }

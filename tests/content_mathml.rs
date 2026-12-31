@@ -49,6 +49,133 @@ fn strict(input: &str) -> String {
 }
 
 #[test]
+fn named_constructs_recover_the_original_tree_and_reading_in_both_profiles() {
+    let rows = include_str!("fixtures/content_named_calls.tsv")
+        .lines()
+        .skip(1)
+        .map(|row| row.split_once('\t').unwrap())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(rows.len(), 53);
+    for profile in ["standard", "strict"] {
+        let mut count = 0;
+        for &locale in Locale::ALL {
+            for &(source, canonical) in &rows {
+                let mut q = Request::new(source, locale, Kind::Expression);
+                q.context.insert("content_profile".into(), profile.into());
+                let Outcome::Complete(a) = convert(&q).unwrap() else {
+                    panic!("{source}")
+                };
+                assert_eq!(a.value, canonical);
+                let xml = &a.notation.as_ref().unwrap().content_mathml;
+                let mut read = q.clone();
+                read.direction = Direction::Parse;
+                read.syntax = Some(Syntax::ContentMathml);
+                read.input = a.text.clone().into();
+                let Outcome::Complete(spoken) = convert(&read).unwrap() else {
+                    panic!("{source}")
+                };
+                assert_eq!(spoken.ast, a.ast, "{locale:?} {source} → {}", a.text);
+                assert_eq!(&spoken.text, xml);
+                q.input = xml.clone().into();
+                q.syntax = Some(Syntax::ContentMathml);
+                for mode in [Mode::Source, Mode::Value] {
+                    q.mode = mode;
+                    let Outcome::Complete(b) =
+                        convert(&q).unwrap_or_else(|e| panic!("{xml}: {e:?}"))
+                    else {
+                        panic!("{source}")
+                    };
+                    assert_eq!(b.ast, a.ast, "{locale:?} {source} → {xml}");
+                    assert_eq!(b.value, canonical);
+                    assert_eq!(b.text, a.text);
+                    assert_eq!(b.notation, a.notation);
+                }
+                count += 1;
+            }
+        }
+        assert_eq!(count, 159);
+    }
+}
+
+#[test]
+fn nested_calls_preserve_the_head_and_the_argument_types() {
+    for input in [
+        "selector(x;2)",
+        "x_2",
+        "x_{transpose(x)}",
+        "matrixBuilder(rowBuilder(x_2;y_2))",
+        "apply(f_2;grad(x_2))",
+        "apply(f′;x_2)",
+        "apply(sin;x)",
+        "apply(∇;x)",
+        r#"apply(operator("grad");x_2)"#,
+        r#"apply(operator("plus");x_1;x_2)"#,
+        r#"apply(csymbol("test";"transpose");x)"#,
+        "f_2(x_1)",
+        "f′(x_2)",
+        "plus(x_1;y_2;z_3)",
+        "minus(x_2)",
+        "divide(x_2;3)",
+        "factorial(x_2)",
+        "determinant(A_2)",
+        "vectorproduct(x_2;y_3)",
+        "eq(x_2;y_3;z_4)",
+        "selector(x;degree(2))",
+        "apply(f_2;bvar(x);x)",
+        "moment(x_2)",
+        "moment(degree(1);x_2)",
+        "moment(momentabout(0);x_2)",
+        "moment(degree(1);momentabout(0);x_2)",
+        "moment(x;degree(4))",
+        "moment(degree(x;y);x)",
+    ] {
+        let a = run(input, Form::Words).unwrap();
+        for xml in [a.notation.unwrap().content_mathml, strict(input)] {
+            let b = run(&xml, Form::Words).unwrap_or_else(|e| panic!("{xml} {e:?}"));
+            assert_eq!(a.ast, b.ast, "{input} → {xml}");
+            assert_eq!(a.text, b.text, "{input} → {xml}");
+        }
+    }
+}
+
+#[test]
+fn content_classes_distinguish_spellings_without_replacing_native_validation() {
+    for (xml, expected) in [
+        ("<apply><selector/><ci>x</ci><cn>2</cn></apply>", "x₂"),
+        ("<apply><transpose/><ci>x</ci></apply>", "x^T"),
+        (
+            r#"<apply class="custom numera-call extra"><transpose/><ci>x</ci></apply>"#,
+            "transpose(x)",
+        ),
+        (
+            r#"<apply class="my-numera-call"><plus/><ci>x</ci><cn>2</cn></apply>"#,
+            "x+2",
+        ),
+        (
+            r#"<apply class="numera-call"><csymbol cd="unknown">transpose</csymbol><ci>x</ci></apply>"#,
+            r#"apply(csymbol("unknown"; "transpose"); x)"#,
+        ),
+    ] {
+        assert_eq!(run(xml, Form::Words).unwrap().value, expected, "{xml}");
+    }
+    for xml in [
+        r#"<apply class="numera-call"><selector/><ci>x</ci></apply>"#,
+        r#"<apply class="numera-call"><transpose/><ci>x</ci><ci>y</ci></apply>"#,
+        r#"<apply class="numera-apply"><ci/></apply>"#,
+        r#"<other class="numera-operator"/>"#,
+    ] {
+        assert!(run(xml, Form::Words).is_err(), "{xml}");
+    }
+    let edited = strict("moment(x)")
+        .replace(">1</cn>", ">2</cn>")
+        .replace(">0</cn>", ">3</cn>");
+    assert_eq!(
+        run(&edited, Form::Words).unwrap().value,
+        "moment(degree(2); momentabout(3); x)"
+    );
+}
+
+#[test]
 fn local_functions_do_not_export_as_invalid_native_calls() {
     for input in [
         "floor(x,y)",
@@ -59,6 +186,12 @@ fn local_functions_do_not_export_as_invalid_native_calls() {
         "first(x,y)",
         "subset(x)",
         "selector(x)",
+        "divide(x;y;z)",
+        "image(x;y;z)",
+        "grad(x_2;x_2^2)",
+        "diff(x_2;y_3)",
+        "int(bvar(x);x^2)",
+        "not(x;y)",
         "identifier(x,y)",
         "cerror(x,y)",
     ] {

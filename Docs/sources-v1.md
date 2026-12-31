@@ -1,4 +1,4 @@
-# Sources for rule set 1.8.0
+# Sources for rule set 1.8.1
 
 Sources accessed on December 30, 2026. Keys map to the [coverage matrix](catalog-v1.md) and the fixtures checked by `tests/catalog.rs`. The examples below include additional regressions. Supported ranges, the API, dictionary membership and the choice of a preferred form are project decisions.
 
